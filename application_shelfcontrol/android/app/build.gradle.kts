@@ -1,7 +1,8 @@
 plugins {
     id("com.android.application")
-    // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
+    id("kotlin-android")
     id("dev.flutter.flutter-gradle-plugin")
+    id("com.google.gms.google-services") version "4.4.2"
 }
 
 android {
@@ -15,6 +16,7 @@ android {
     }
 
     defaultConfig {
+        minSdk = 21
         // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.application_shelfcontrol"
         // You can update the following values to match your application needs.
