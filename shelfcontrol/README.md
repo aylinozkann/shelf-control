@@ -2,6 +2,21 @@
 
 A new Flutter project.
 
+## Firebase Authentication
+
+Uygulamada e-posta/şifre ile hesap oluşturma, giriş yapma ve çıkış yapma akışları
+bulunur. Oturum durumu Firebase Authentication üzerinden izlenir.
+
+Uygulamayı kullanmadan önce Firebase Console'da:
+
+1. `app-shelfcontrol` projesini açın.
+2. **Build > Authentication > Get started** bölümüne gidin.
+3. **Sign-in method** sekmesinde **Email/Password** sağlayıcısını etkinleştirip
+   kaydedin.
+
+Sağlayıcı etkin değilse uygulama bunu giriş ekranında bildirir. Bu MVP kullanıcı
+profili veya uygulama verisi saklamaz; yalnızca kimlik doğrulamayı yönetir.
+
 ## Getting Started
 
 This project is a starting point for a Flutter application.
