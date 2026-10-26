@@ -1,0 +1,29 @@
+{
+  "project_info": {
+    "project_number": "230851409316",
+    "project_id": "app-shelfcontrol",
+    "storage_bucket": "app-shelfcontrol.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:230851409316:android:d2c27f0ef25750a35b3d31",
+        "android_client_info": {
+          "package_name": "com.example.shelfcontrol"
+        }
+      },
+      "oauth_client": [],
+      "api_key": [
+        {
+          "current_key": "AIzaSyDOZVMN3WDQTzvl1KRUCTdILsmHtoor7oY"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": []
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
