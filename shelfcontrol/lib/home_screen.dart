@@ -6,86 +6,479 @@ import 'stock_screen.dart';
 import 'shopping_list_screen.dart';
 import 'household_screen.dart';
 
-class HomeScreen extends StatelessWidget {
+const primaryGreen = Color(0xFF237C60);
+const backgroundColor = Color(0xFFF5F7FB);
+const darkText = Color(0xFF152D28);
+
+class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
+
+  @override
+  State<HomeScreen> createState() => _HomeScreenState();
+}
+
+class _HomeScreenState extends State<HomeScreen> {
+  int selectedIndex = 0;
+
+  void openPage(int index) {
+    setState(() {
+      selectedIndex = index;
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      backgroundColor: backgroundColor,
+
       appBar: AppBar(
-        title: const Text('Shelf Control'),
+        backgroundColor: Colors.white,
+        elevation: 0,
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(9),
+              decoration: BoxDecoration(
+                color: const Color(0xFFE7F3EB),
+                borderRadius: BorderRadius.circular(12),
+              ),
+              child: const Icon(
+                Icons.inventory_2_rounded,
+                color: primaryGreen,
+              ),
+            ),
+            const SizedBox(width: 10),
+            const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Shelf Control',
+                  style: TextStyle(
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
+                    color: darkText,
+                  ),
+                ),
+                Text(
+                  'Your home, organized.',
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: Colors.grey,
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ),
         actions: [
           IconButton(
+            tooltip: 'Log out',
+            icon: const Icon(
+              Icons.logout_rounded,
+              color: darkText,
+            ),
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
             },
-            icon: const Icon(Icons.logout),
-            tooltip: 'Çıkış yap',
           ),
         ],
       ),
+
       drawer: Drawer(
         child: ListView(
           children: [
             const DrawerHeader(
-              child: Text(
-                'Shelf Control',
-                style: TextStyle(fontSize: 24),
+              decoration: BoxDecoration(
+                color: primaryGreen,
+              ),
+              child: Align(
+                alignment: Alignment.bottomLeft,
+                child: Text(
+                  'Shelf Control',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 26,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
               ),
             ),
-            ListTile(
-              leading: const Icon(Icons.home),
-              title: const Text('Home'),
-              onTap: () {
-                Navigator.pop(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.inventory_2),
-              title: const Text('Stock'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const StockScreen(),
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.shopping_cart),
-              title: const Text('Shopping List'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const ShoppingListScreen(),
-                  ),
-                );
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.group),
-              title: const Text('Household'),
-              onTap: () {
-                Navigator.pop(context);
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (context) => const HouseholdScreen(),
-                  ),
-                );
-              },
-            ),
+            _drawerItem(Icons.home_rounded, 'Home', 0),
+            _drawerItem(Icons.inventory_2_rounded, 'Stock', 1),
+            _drawerItem(Icons.shopping_cart_rounded, 'Shopping List', 2),
+            _drawerItem(Icons.people_rounded, 'Household', 3),
           ],
         ),
       ),
-      body: const Center(
-        child: Text(
-          'Welcome to Shelf Control!',
-          style: TextStyle(fontSize: 22),
+
+      body: IndexedStack(
+        index: selectedIndex,
+        children: [
+          _buildDashboard(),
+          const StockScreen(),
+          const ShoppingListScreen(),
+          const HouseholdScreen(),
+        ],
+      ),
+
+      bottomNavigationBar: NavigationBar(
+        backgroundColor: Colors.white,
+        indicatorColor: const Color(0xFFE0F2E8),
+        selectedIndex: selectedIndex,
+        onDestinationSelected: openPage,
+        destinations: const [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined),
+            selectedIcon: Icon(
+              Icons.home,
+              color: primaryGreen,
+            ),
+            label: 'Home',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.inventory_2_outlined),
+            selectedIcon: Icon(
+              Icons.inventory_2,
+              color: primaryGreen,
+            ),
+            label: 'Stock',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.shopping_cart_outlined),
+            selectedIcon: Icon(
+              Icons.shopping_cart,
+              color: primaryGreen,
+            ),
+            label: 'Shopping',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.people_outline),
+            selectedIcon: Icon(
+              Icons.people,
+              color: primaryGreen,
+            ),
+            label: 'Household',
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDashboard() {
+    return SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(20),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'WELCOME HOME',
+              style: TextStyle(
+                color: primaryGreen,
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                letterSpacing: 1.5,
+              ),
+            ),
+            const SizedBox(height: 8),
+            const Text(
+              'Hello, welcome home! 👋',
+              style: TextStyle(
+                color: darkText,
+                fontSize: 25,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 6),
+            const Text(
+              "Here's what's happening in your kitchen.",
+              style: TextStyle(
+                color: Color(0xFF75837C),
+                fontSize: 13,
+              ),
+            ),
+
+            const SizedBox(height: 25),
+
+            // Kitchen overview
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: primaryGreen,
+                borderRadius: BorderRadius.circular(22),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text(
+                        'Kitchen overview',
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      Icon(
+                        Icons.home_rounded,
+                        color: Colors.white70,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 22),
+                  Row(
+                    children: [
+                      _statItem('--', 'Products'),
+                      _statItem('--', 'Low stock'),
+                      _statItem('--', 'To buy'),
+                    ],
+                  ),
+                  const SizedBox(height: 14),
+                  const Text(
+                    'Inventory data will appear here.',
+                    style: TextStyle(
+                      color: Color(0xFFD5F2E5),
+                      fontSize: 11,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 28),
+
+            const Text(
+              'Quick access',
+              style: TextStyle(
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+                color: darkText,
+              ),
+            ),
+            const SizedBox(height: 15),
+
+            Row(
+              children: [
+                Expanded(
+                  child: _quickCard(
+                    'My Stock',
+                    'Manage inventory',
+                    Icons.inventory_2_rounded,
+                    const Color(0xFFE6F3EA),
+                    const Color(0xFF26865B),
+                    () => openPage(1),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _quickCard(
+                    'Shopping List',
+                    'Things to buy',
+                    Icons.shopping_cart_rounded,
+                    const Color(0xFFFFF0E2),
+                    const Color(0xFFD88735),
+                    () => openPage(2),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 12),
+
+            Row(
+              children: [
+                Expanded(
+                  child: _quickCard(
+                    'Household',
+                    'Shared home',
+                    Icons.people_rounded,
+                    const Color(0xFFE8EDFF),
+                    const Color(0xFF6576D5),
+                    () => openPage(3),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: _quickCard(
+                    'Low Stock',
+                    'Needs attention',
+                    Icons.warning_amber_rounded,
+                    const Color(0xFFFFE9E7),
+                    const Color(0xFFD66A60),
+                    () => openPage(1),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 28),
+
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text(
+                  'Low stock alerts',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                    color: darkText,
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => openPage(1),
+                  child: const Text(
+                    'View all',
+                    style: TextStyle(
+                      color: primaryGreen,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox(height: 8),
+
+            Container(
+              padding: const EdgeInsets.all(17),
+              decoration: BoxDecoration(
+                color: const Color(0xFFFFF5E8),
+                borderRadius: BorderRadius.circular(17),
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    color: Color(0xFFC78232),
+                    size: 30,
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Running low on essentials?',
+                          style: TextStyle(
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF493A28),
+                            fontSize: 13,
+                          ),
+                        ),
+                        SizedBox(height: 4),
+                        Text(
+                          'Check your inventory and shopping list.',
+                          style: TextStyle(
+                            color: Color(0xFF816B4E),
+                            fontSize: 11,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            const SizedBox(height: 20),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _drawerItem(
+    IconData icon,
+    String title,
+    int index,
+  ) {
+    return ListTile(
+      leading: Icon(
+        icon,
+        color: primaryGreen,
+      ),
+      title: Text(title),
+      selected: selectedIndex == index,
+      onTap: () {
+        Navigator.pop(context);
+        openPage(index);
+      },
+    );
+  }
+
+  Widget _statItem(String number, String label) {
+    return Expanded(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            number,
+            style: const TextStyle(
+              color: Colors.white,
+              fontSize: 29,
+              fontWeight: FontWeight.bold,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            label,
+            style: const TextStyle(
+              color: Color(0xFFD5F2E5),
+              fontSize: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _quickCard(
+    String title,
+    String subtitle,
+    IconData icon,
+    Color background,
+    Color iconColor,
+    VoidCallback onTap,
+  ) {
+    return Material(
+      color: background,
+      borderRadius: BorderRadius.circular(18),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(18),
+        child: Container(
+          height: 135,
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                icon,
+                color: iconColor,
+                size: 28,
+              ),
+              const Spacer(),
+              Text(
+                title,
+                style: const TextStyle(
+                  color: darkText,
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                subtitle,
+                style: const TextStyle(
+                  color: Color(0xFF68766D),
+                  fontSize: 11,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
