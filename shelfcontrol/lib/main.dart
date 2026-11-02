@@ -1,5 +1,6 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'home_screen.dart';
 import 'firebase_options.dart';
@@ -69,6 +70,8 @@ class AuthScreen extends StatefulWidget {
 class _AuthScreenState extends State<AuthScreen> {
   final _formKey = GlobalKey<FormState>();
   final _emailController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _surnameController = TextEditingController();
   final _passwordController = TextEditingController();
   bool _isCreatingAccount = false;
   bool _isSubmitting = false;
@@ -77,6 +80,8 @@ class _AuthScreenState extends State<AuthScreen> {
   @override
   void dispose() {
     _emailController.dispose();
+    _nameController.dispose();
+    _surnameController.dispose();
     _passwordController.dispose();
     super.dispose();
   }
@@ -93,12 +98,28 @@ class _AuthScreenState extends State<AuthScreen> {
 
     try {
       final email = _emailController.text.trim();
+      final name = _isCreatingAccount ? _nameController.text.trim() : '';
+      final surname = _isCreatingAccount ? _surnameController.text.trim() : '';
       final password = _passwordController.text;
       if (_isCreatingAccount) {
-        await widget.auth.createUserWithEmailAndPassword(
+        final credential = await widget.auth.createUserWithEmailAndPassword(
           email: email,
           password: password,
         );
+
+        final user = credential.user;
+        if (user == null) {
+          throw StateError('Kullanıcı hesabı oluşturulamadı.');
+        }
+
+        await FirebaseFirestore.instance
+            .collection('users')
+            .doc(user.uid)
+            .set({
+          'userMail': email,
+          'userName': name,
+          'userSurname': surname,
+        });
       } else {
         await widget.auth.signInWithEmailAndPassword(
           email: email,
@@ -175,6 +196,38 @@ class _AuthScreenState extends State<AuthScreen> {
                     },
                   ),
                   const SizedBox(height: 16),
+                  if (_isCreatingAccount) ...[
+                    TextFormField(
+                      controller: _nameController,
+                      autofillHints: const [AutofillHints.givenName],
+                      decoration: const InputDecoration(
+                        labelText: 'Ad',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if ((value?.trim() ?? '').isEmpty) {
+                          return 'Adınızı girin.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _surnameController,
+                      autofillHints: const [AutofillHints.familyName],
+                      decoration: const InputDecoration(
+                        labelText: 'Soyad',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if ((value?.trim() ?? '').isEmpty) {
+                          return 'Soyadınızı girin.';
+                        }
+                        return null;
+                      },
+                    ),
+                    const SizedBox(height: 16),
+                  ],
                   TextFormField(
                     controller: _passwordController,
                     obscureText: true,
