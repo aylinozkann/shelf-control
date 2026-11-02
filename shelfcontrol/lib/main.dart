@@ -1,7 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/material.dart';
-
+import 'home_screen.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -51,7 +51,7 @@ class AuthGate extends StatelessWidget {
         if (user == null) {
           return AuthScreen(auth: auth);
         }
-        return SignedInScreen(auth: auth, user: user);
+        return HomeScreen();
       },
     );
   }
