@@ -2,14 +2,13 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+
 import 'home_screen.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   runApp(const MyApp());
 }
 
@@ -21,7 +20,12 @@ class MyApp extends StatelessWidget {
     return MaterialApp(
       title: 'Shelf Control',
       theme: ThemeData(
-        colorScheme: ColorScheme.fromSeed(seedColor: Colors.blueAccent),
+        colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF152D28)),
+        appBarTheme: const AppBarTheme(
+          backgroundColor: Color(0xFFFFFFFF),
+          foregroundColor: Color(0xFF152D28),
+        ),
+        scaffoldBackgroundColor: const Color(0xFFFFFFFF),
         useMaterial3: true,
       ),
       home: AuthGate(auth: FirebaseAuth.instance),
@@ -73,6 +77,7 @@ class _AuthScreenState extends State<AuthScreen> {
   final _nameController = TextEditingController();
   final _surnameController = TextEditingController();
   final _passwordController = TextEditingController();
+  final _confirmPasswordController = TextEditingController();
   bool _isCreatingAccount = false;
   bool _isSubmitting = false;
   String? _errorMessage;
@@ -83,6 +88,7 @@ class _AuthScreenState extends State<AuthScreen> {
     _nameController.dispose();
     _surnameController.dispose();
     _passwordController.dispose();
+    _confirmPasswordController.dispose();
     super.dispose();
   }
 
@@ -112,10 +118,7 @@ class _AuthScreenState extends State<AuthScreen> {
           throw StateError('Kullanıcı hesabı oluşturulamadı.');
         }
 
-        await FirebaseFirestore.instance
-            .collection('users')
-            .doc(user.uid)
-            .set({
+        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
           'userMail': email,
           'userName': name,
           'userSurname': surname,
@@ -162,7 +165,19 @@ class _AuthScreenState extends State<AuthScreen> {
   Widget build(BuildContext context) {
     final title = _isCreatingAccount ? 'Hesap oluştur' : 'Giriş yap';
     return Scaffold(
-      appBar: AppBar(title: const Text('Shelf Control')),
+      appBar: AppBar(
+        title: SizedBox(
+          height: kToolbarHeight,
+          child: Align(
+            alignment: Alignment.bottomCenter,
+            child: Text(
+              'Shelf Control',
+              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+            ),
+          ),
+        ),
+        centerTitle: true,
+      ),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -179,23 +194,6 @@ class _AuthScreenState extends State<AuthScreen> {
                     textAlign: TextAlign.center,
                   ),
                   const SizedBox(height: 24),
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(
-                      labelText: 'E-posta',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      final email = value?.trim() ?? '';
-                      if (email.isEmpty || !email.contains('@')) {
-                        return 'Geçerli bir e-posta adresi girin.';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
                   if (_isCreatingAccount) ...[
                     TextFormField(
                       controller: _nameController,
@@ -226,8 +224,25 @@ class _AuthScreenState extends State<AuthScreen> {
                         return null;
                       },
                     ),
-                    const SizedBox(height: 16),
                   ],
+                  const SizedBox(height: 16),
+                  TextFormField(
+                    controller: _emailController,
+                    keyboardType: TextInputType.emailAddress,
+                    autofillHints: const [AutofillHints.email],
+                    decoration: const InputDecoration(
+                      labelText: 'E-posta',
+                      border: OutlineInputBorder(),
+                    ),
+                    validator: (value) {
+                      final email = value?.trim() ?? '';
+                      if (email.isEmpty || !email.contains('@')) {
+                        return 'Geçerli bir e-posta adresi girin.';
+                      }
+                      return null;
+                    },
+                  ),
+                  const SizedBox(height: 16),
                   TextFormField(
                     controller: _passwordController,
                     obscureText: true,
@@ -243,6 +258,23 @@ class _AuthScreenState extends State<AuthScreen> {
                       return null;
                     },
                   ),
+                  if (_isCreatingAccount) ...[
+                    const SizedBox(height: 16),
+                    TextFormField(
+                      controller: _confirmPasswordController,
+                      obscureText: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Şifre tekrar',
+                        border: OutlineInputBorder(),
+                      ),
+                      validator: (value) {
+                        if (value != _passwordController.text) {
+                          return 'Şifreler eşleşmiyor.';
+                        }
+                        return null;
+                      },
+                    ),
+                  ],
                   if (_errorMessage != null) ...[
                     const SizedBox(height: 16),
                     Text(
