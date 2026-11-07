@@ -18,15 +18,8 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Shelf Control',
       theme: ThemeData(
         colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xFF152D28)),
-        appBarTheme: const AppBarTheme(
-          backgroundColor: Color(0xFFFFFFFF),
-          foregroundColor: Color(0xFF152D28),
-        ),
-        scaffoldBackgroundColor: const Color(0xFFFFFFFF),
-        useMaterial3: true,
       ),
       home: AuthGate(auth: FirebaseAuth.instance),
     );
@@ -171,8 +164,11 @@ class _AuthScreenState extends State<AuthScreen> {
           child: Align(
             alignment: Alignment.bottomCenter,
             child: Text(
-              'Shelf Control',
-              style: const TextStyle(fontSize: 30, fontWeight: FontWeight.bold),
+              'ShelfControl',
+              style: const TextStyle(
+                fontSize: 40, 
+                fontWeight: FontWeight.bold
+              ),
             ),
           ),
         ),
