@@ -317,44 +317,6 @@ class _AuthScreenState extends State<AuthScreen> {
   }
 }
 
-class SignedInScreen extends StatelessWidget {
-  const SignedInScreen({super.key, required this.auth, required this.user});
-
-  final FirebaseAuth auth;
-  final User user;
-
-  @override
-  Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Shelf Control'),
-        actions: [
-          IconButton(
-            tooltip: 'Çıkış yap',
-            onPressed: auth.signOut,
-            icon: const Icon(Icons.logout),
-          ),
-        ],
-      ),
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const Text('Giriş yapıldı'),
-            const SizedBox(height: 8),
-            Text(user.email ?? ''),
-            const SizedBox(height: 16),
-            OutlinedButton(
-              onPressed: auth.signOut,
-              child: const Text('Çıkış yap'),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 class _AuthErrorScreen extends StatelessWidget {
   const _AuthErrorScreen();
 

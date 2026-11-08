@@ -38,7 +38,7 @@ class _HomeScreenState extends State<HomeScreen> {
         title: Row(
           children: [
             Container(
-              padding: const EdgeInsets.all(9),
+              padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
                 color: const Color(0xFFE7F3EB),
                 borderRadius: BorderRadius.circular(12),
@@ -204,10 +204,10 @@ class _HomeScreenState extends State<HomeScreen> {
             // Kitchen overview
             Container(
               width: double.infinity,
-              padding: const EdgeInsets.all(20),
+              padding: const EdgeInsets.all(18),
               decoration: BoxDecoration(
                 color: primaryGreen,
-                borderRadius: BorderRadius.circular(22),
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -229,7 +229,7 @@ class _HomeScreenState extends State<HomeScreen> {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 22),
+                  const SizedBox(height: 12),
                   Row(
                     children: [
                       _statItem('--', 'Products'),
@@ -259,7 +259,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 color: darkText,
               ),
             ),
-            const SizedBox(height: 15),
+            const SizedBox(height: 12),
 
             Row(
               children: [
