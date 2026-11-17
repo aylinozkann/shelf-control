@@ -15,6 +15,60 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
 
   bool isLoading = false;
 
+  Future<void> acceptJoinRequest(String familyId, String userId) async {
+    final currentUser = FirebaseAuth.instance.currentUser;
+
+    if (currentUser == null) {
+      showMessage('Please log in first.');
+      return;
+    }
+
+    try {
+      final db = FirebaseFirestore.instance;
+
+      final familyRef = db.collection('families').doc(familyId);
+      final userRef = db.collection('users').doc(userId);
+      final requestRef =
+          familyRef.collection('joinRequests').doc(userId);
+
+      await db.runTransaction((transaction) async {
+        final familyDoc = await transaction.get(familyRef);
+        final requestDoc = await transaction.get(requestRef);
+
+        if (!familyDoc.exists || !requestDoc.exists) {
+          throw Exception('Required information was not found.');
+        }
+
+        if (familyDoc.data()?['leaderID'] != currentUser.uid) {
+          throw Exception('Only the household leader can accept requests.');
+        }
+
+        if (requestDoc.data()?['status'] != 'pending') {
+          throw Exception('This request is no longer pending.');
+        }
+
+        transaction.update(userRef, {
+          'familyInvolved': familyId,
+        });
+
+        transaction.update(requestRef, {
+          'status': 'accepted',
+        });
+
+        transaction.update(familyRef, {
+         'membersCount': FieldValue.increment(1),
+         'lastApprovedUserId': userId,
+       });
+      });
+
+      showMessage('Join request accepted!');
+    } on FirebaseException catch (e) {
+      showMessage('Firebase error: ${e.message ?? e.code}');
+    } catch (e) {
+      showMessage(e.toString().replaceFirst('Exception: ', ''));
+    }
+  }
+
   void showMessage(String message) {
     if (!mounted) return;
 
@@ -360,6 +414,147 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
             ),
 
             const SizedBox(height: 20),
+            // Pending join requests for the household leader
+
+            StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: FirebaseAuth.instance.currentUser == null
+                  ? null
+                  : FirebaseFirestore.instance
+                      .collection('users')
+                      .doc(FirebaseAuth.instance.currentUser!.uid)
+                      .snapshots(),
+              builder: (context, userSnapshot) {
+                if (userSnapshot.hasError) {
+                  return const Text('Could not load user information.');
+                }
+
+                if (!userSnapshot.hasData) {
+                  return const Center(
+                    child: CircularProgressIndicator(),
+                  );
+                }
+
+                final familyId =
+                    userSnapshot.data!.data()?['familyInvolved'];
+
+                if (familyId is! String || familyId.isEmpty) {
+                  return const SizedBox.shrink();
+                }
+
+                return StreamBuilder<
+                    DocumentSnapshot<Map<String, dynamic>>>(
+                  stream: FirebaseFirestore.instance
+                      .collection('families')
+                      .doc(familyId)
+                      .snapshots(),
+                  builder: (context, familySnapshot) {
+                    if (familySnapshot.hasError) {
+                      return const Text('Could not load household.');
+                    }
+
+                    if (!familySnapshot.hasData) {
+                      return const Center(
+                        child: CircularProgressIndicator(),
+                      );
+                    }
+
+                    final familyData = familySnapshot.data!.data();
+                    final currentUser =
+                        FirebaseAuth.instance.currentUser;
+
+                    if (familyData == null ||
+                        currentUser == null ||
+                        familyData['leaderID'] != currentUser.uid) {
+                      return const SizedBox.shrink();
+                    }
+
+                    return StreamBuilder<
+                        QuerySnapshot<Map<String, dynamic>>>(
+                      stream: FirebaseFirestore.instance
+                          .collection('families')
+                          .doc(familyId)
+                          .collection('joinRequests')
+                          .where('status', isEqualTo: 'pending')
+                          .snapshots(),
+                      builder: (context, requestSnapshot) {
+                        if (requestSnapshot.hasError) {
+                          return const Text(
+                            'Could not load join requests.',
+                          );
+                        }
+
+                        if (!requestSnapshot.hasData) {
+                          return const Center(
+                            child: CircularProgressIndicator(),
+                          );
+                        }
+
+                        final requests = requestSnapshot.data!.docs;
+
+                        if (requests.isEmpty) {
+                          return const SizedBox.shrink();
+                        }
+
+                        return Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            const Text(
+                              'Pending requests',
+                              style: TextStyle(
+                                color: darkText,
+                                fontSize: 19,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 12),
+                            ...requests.map((request) {
+                              final data = request.data();
+                              final name =
+                                  '${data['userName'] ?? ''} '
+                                  '${data['userSurname'] ?? ''}'
+                                      .trim();
+
+                              return Card(
+                                child: ListTile(
+                                  leading: const Icon(
+                                    Icons.person_outline,
+                                    color: purple,
+                                  ),
+                                  title: Text(
+                                    name.isEmpty
+                                        ? 'Unknown user'
+                                        : name,
+                                  ),
+                                  subtitle: const Text(
+                                    'Waiting for approval',
+                                  ),
+                                  trailing: TextButton(
+                                    onPressed: () => acceptJoinRequest(
+                                      familyId,
+                                      request.id,
+                                    ),
+                                    child: const Text(
+                                      'Accept',
+                                      style: TextStyle(
+                                        color: purple,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              );
+                            }),
+                            const SizedBox(height: 20),
+                          ],
+                        );
+                      },
+                    );
+                  },
+                );
+              },
+            ),
+
+            const SizedBox(height: 15),
 
             // Information card
             Container(
