@@ -198,9 +198,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 fontSize: 13,
               ),
             ),
-
             const SizedBox(height: 25),
-
             // Kitchen overview
             Container(
               width: double.infinity,
@@ -248,9 +246,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ],
               ),
             ),
-
             const SizedBox(height: 28),
-
             const Text(
               'Quick access',
               style: TextStyle(
@@ -260,7 +256,6 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 12),
-
             Row(
               children: [
                 Expanded(
@@ -286,9 +281,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 12),
-
             Row(
               children: [
                 Expanded(
@@ -314,9 +307,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 ),
               ],
             ),
-
             const SizedBox(height: 28),
-
             Row(
               mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
