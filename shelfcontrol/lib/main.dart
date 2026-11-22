@@ -73,7 +73,10 @@ class _AuthScreenState extends State<AuthScreen> {
   final _confirmPasswordController = TextEditingController();
   bool _isCreatingAccount = false;
   bool _isSubmitting = false;
+  bool _isPasswordVisible = false;
+  bool _isConfirmPasswordVisible = false;
   String? _errorMessage;
+
 
   @override
   void dispose() {
@@ -84,6 +87,48 @@ class _AuthScreenState extends State<AuthScreen> {
     _confirmPasswordController.dispose();
     super.dispose();
   }
+
+  Future<void> _resetPassword() async {
+  final email = _emailController.text.trim();
+
+  if (email.isEmpty || !email.contains('@')) {
+    setState(() {
+      _errorMessage = 'Please enter a valid email address first.';
+    });
+    return;
+  }
+
+  setState(() {
+    _isSubmitting = true;
+    _errorMessage = null;
+  });
+
+  try {
+    await widget.auth.sendPasswordResetEmail(email: email); //Firebase'e şifre sıfırlama isteği gönderiyor.
+
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar( //İşlem başarılı olursa ekranda bilgilendirme mesajı gösteriyor.
+        content: Text(
+          'Password reset email sent. Please check your inbox.',
+        ),
+      ),
+    );
+  } on FirebaseAuthException catch (error) {
+    if (mounted) {
+      setState(() {
+        _errorMessage = _authErrorMessage(error);
+      });
+    }
+  } finally {
+    if (mounted) {
+      setState(() {
+        _isSubmitting = false; // İşlem sürerken butonlara tekrar tekrar basılmasını önlemek için kullanılıyor.
+      });
+    }
+  }
+}
 
   Future<void> _submit() async {
     if (!_formKey.currentState!.validate()) {
@@ -241,12 +286,25 @@ class _AuthScreenState extends State<AuthScreen> {
                   const SizedBox(height: 16),
                   TextFormField(
                     controller: _passwordController,
-                    obscureText: true,
+                    obscureText: !_isPasswordVisible,
                     autofillHints: const [AutofillHints.password],
-                    decoration: const InputDecoration(
-                      labelText: 'Şifre',
-                      border: OutlineInputBorder(),
+                    decoration: InputDecoration(
+                    labelText: 'Şifre',
+                    border: const OutlineInputBorder(),
+                    suffixIcon: IconButton(
+                      icon: Icon(
+                        _isPasswordVisible
+                            ? Icons.visibility
+                            : Icons.visibility_off,
+                      ),
+                      onPressed: () {
+                        setState(() {
+                          _isPasswordVisible = !_isPasswordVisible;
+                        });
+                      },
                     ),
+                  ),
+            
                     validator: (value) {
                       if ((value ?? '').length < 6) {
                         return 'Şifre en az 6 karakter olmalıdır.';
@@ -271,6 +329,16 @@ class _AuthScreenState extends State<AuthScreen> {
                       },
                     ),
                   ],
+
+                  if (!_isCreatingAccount)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _isSubmitting ? null : _resetPassword,
+                      child: const Text('Forgot Password?'),
+                    ),
+                  ),
+
                   if (_errorMessage != null) ...[
                     const SizedBox(height: 16),
                     Text(
