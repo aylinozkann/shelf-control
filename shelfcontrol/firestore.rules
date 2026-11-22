@@ -1,0 +1,170 @@
+
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function familyPath(familyId) {
+      return /databases/$(database)/documents/families/$(familyId);
+    }
+
+    function userPath(userId) {
+      return /databases/$(database)/documents/users/$(userId);
+    }
+
+    function joinRequestPath(familyId, userId) {
+      return /databases/$(database)/documents/families/$(familyId)/joinRequests/$(userId);
+    }
+
+    function isLeader(familyId) {
+      return signedIn()
+        && get(familyPath(familyId)).data.leaderID == request.auth.uid;
+    }
+
+    function userCanJoin(familyId, userId) {
+      return exists(userPath(userId))
+        && get(userPath(userId)).data.get('familyInvolved', '') == ''
+        && getAfter(userPath(userId)).data.familyInvolved == familyId;
+    }
+
+    function requestIsAccepted(familyId, userId) {
+      return exists(joinRequestPath(familyId, userId))
+        && get(joinRequestPath(familyId, userId)).data.status == 'pending'
+        && getAfter(joinRequestPath(familyId, userId)).data.status == 'accepted';
+    }
+
+    function familyCountIncreased(familyId, userId) {
+      return getAfter(familyPath(familyId)).data.membersCount
+          == get(familyPath(familyId)).data.membersCount + 1
+        && getAfter(familyPath(familyId)).data.lastApprovedUserId == userId;
+    }
+
+    // Deny everything else
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // User information
+    match /users/{userId} {
+
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.userMail == request.auth.token.email;
+
+      allow read: if signedIn()
+        && request.auth.uid == userId;
+
+      // Update membership after approval
+      allow update: if signedIn()
+        && resource.data.get('familyInvolved', '') == ''
+        && request.resource.data.familyInvolved is string
+        && request.resource.data.familyInvolved != ''
+        && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly(['familyInvolved'])
+        && isLeader(request.resource.data.familyInvolved)
+        && requestIsAccepted(
+          request.resource.data.familyInvolved,
+          userId
+        )
+        && familyCountIncreased(
+          request.resource.data.familyInvolved,
+          userId
+        );
+
+      allow delete: if false;
+    }
+
+    // Household information
+    match /families/{familyId} {
+
+      // Find household by ID
+      allow get: if signedIn();
+
+      allow list, create, delete: if false;
+
+      // Update member count only during a valid approval
+      allow update: if signedIn()
+        && resource.data.leaderID == request.auth.uid
+        && request.resource.data.diff(resource.data)
+            .affectedKeys().hasOnly([
+              'membersCount',
+              'lastApprovedUserId'
+            ])
+        && request.resource.data.diff(resource.data)
+            .affectedKeys().hasAll([
+              'membersCount',
+              'lastApprovedUserId'
+            ])
+        && request.resource.data.membersCount is int
+        && request.resource.data.membersCount
+            == resource.data.membersCount + 1
+        && request.resource.data.lastApprovedUserId is string
+        && requestIsAccepted(
+          familyId,
+          request.resource.data.lastApprovedUserId
+        )
+        && userCanJoin(
+          familyId,
+          request.resource.data.lastApprovedUserId
+        );
+
+      // Join requests
+      match /joinRequests/{userId} {
+
+        // Request owner or household leader
+        allow get: if signedIn()
+          && (
+            request.auth.uid == userId
+            || isLeader(familyId)
+          );
+
+        // Only leader can list requests
+        allow list: if isLeader(familyId);
+
+        // Send a join request
+        allow create: if signedIn()
+          && request.auth.uid == userId
+          && request.resource.data.keys().hasAll([
+            'userId',
+            'userName',
+            'userSurname',
+            'status',
+            'createdAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'userId',
+            'userName',
+            'userSurname',
+            'status',
+            'createdAt'
+          ])
+          && request.resource.data.userId == userId
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt == request.time
+          && exists(userPath(userId))
+          && get(userPath(userId)).data.get('familyInvolved', '') == ''
+          && request.resource.data.userName
+              == get(userPath(userId)).data.userName
+          && request.resource.data.userSurname
+              == get(userPath(userId)).data.userSurname
+          && get(familyPath(familyId)).data.leaderID != userId;
+
+        // Accept a pending join request
+        allow update: if isLeader(familyId)
+          && resource.data.userId == userId
+          && resource.data.status == 'pending'
+          && request.resource.data.status == 'accepted'
+          && request.resource.data.diff(resource.data)
+              .affectedKeys().hasOnly(['status'])
+          && userCanJoin(familyId, userId)
+          && familyCountIncreased(familyId, userId);
+
+        allow delete: if false;
+      }
+    }
+  }
+}

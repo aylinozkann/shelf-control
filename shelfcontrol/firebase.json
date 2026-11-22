@@ -1,1 +1,29 @@
-{"flutter":{"platforms":{"android":{"default":{"projectId":"app-shelfcontrol","appId":"1:230851409316:android:d2c27f0ef25750a35b3d31","fileOutput":"android/app/google-services.json"}},"dart":{"lib/firebase_options.dart":{"projectId":"app-shelfcontrol","configurations":{"android":"1:230851409316:android:d2c27f0ef25750a35b3d31","ios":"1:230851409316:ios:6f55cf469a0f3dfd5b3d31","macos":"1:230851409316:ios:6f55cf469a0f3dfd5b3d31","web":"1:230851409316:web:15142522185890e15b3d31","windows":"1:230851409316:web:d93874ade853da255b3d31"}}}}}}
+
+{
+  "flutter": {
+    "platforms": {
+      "android": {
+        "default": {
+          "projectId": "app-shelfcontrol",
+          "appId": "1:230851409316:android:d2c27f0ef25750a35b3d31",
+          "fileOutput": "android/app/google-services.json"
+        }
+      },
+      "dart": {
+        "lib/firebase_options.dart": {
+          "projectId": "app-shelfcontrol",
+          "configurations": {
+            "android": "1:230851409316:android:d2c27f0ef25750a35b3d31",
+            "ios": "1:230851409316:ios:6f55cf469a0f3dfd5b3d31",
+            "macos": "1:230851409316:ios:6f55cf469a0f3dfd5b3d31",
+            "web": "1:230851409316:web:15142522185890e15b3d31",
+            "windows": "1:230851409316:web:d93874ade853da255b3d31"
+          }
+        }
+      }
+    }
+  },
+  "firestore": {
+    "rules": "firestore.rules"
+  }
+}
