@@ -1,3 +1,4 @@
+import 'dart:math';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
@@ -62,6 +63,18 @@ class AuthScreen extends StatefulWidget {
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
+}
+
+String generateUserCode() {
+  const characters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  final random = Random.secure();
+
+  final code = List.generate(
+    10,
+    (_) => characters[random.nextInt(characters.length)],
+  ).join();
+
+  return '#U$code';
 }
 
 class _AuthScreenState extends State<AuthScreen> {
