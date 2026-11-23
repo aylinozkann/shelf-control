@@ -5,7 +5,12 @@ import 'package:flutter/material.dart';
 
 import 'home_screen.dart';
 import 'firebase_options.dart';
+import 'user_code_service.dart';
 
+final registrationInProgress = ValueNotifier<bool>(false);
+//Uygulamaya kayıt işleminin devam edip etmediğini söyleyecek:
+//- true → Kullanıcı şu anda kayıt oluyor.
+//- false → Kayıt işlemi devam etmiyor.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
@@ -26,6 +31,7 @@ class MyApp extends StatelessWidget {
   }
 }
 
+ 
 class AuthGate extends StatelessWidget {
   const AuthGate({super.key, required this.auth});
 
@@ -33,27 +39,84 @@ class AuthGate extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return StreamBuilder<User?>(
-      stream: auth.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const _AuthErrorScreen();
-        }
-        if (snapshot.connectionState == ConnectionState.waiting) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
+    return ValueListenableBuilder<bool>(
+      valueListenable: registrationInProgress,
+      builder: (context, isRegistering, child) {
+        return StreamBuilder<User?>(
+          stream: auth.authStateChanges(),
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const _AuthErrorScreen();
+            }
 
-        final user = snapshot.data;
-        if (user == null) {
-          return AuthScreen(auth: auth);
-        }
-        return HomeScreen();
+            if (snapshot.connectionState == ConnectionState.waiting) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
+
+            final user = snapshot.data;
+
+            // Kayıt sürüyorsa kullanıcıyı kayıt ekranında tut.
+            if (user == null || isRegistering) {
+              return AuthScreen(auth: auth);
+            }
+
+            // Kayıt tamamlandıysa Firestore profilini kontrol et.
+            return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+              stream: FirebaseFirestore.instance
+                  .collection('users')
+                  .doc(user.uid)
+                  .snapshots(),
+              builder: (context, profileSnapshot) {
+                if (profileSnapshot.hasError) {
+                  return const Scaffold(
+                    body: Center(
+                      child: Text(
+                        'Could not load your profile. Please try again.',
+                      ),
+                    ),
+                  );
+                }
+
+                if (!profileSnapshot.hasData) {
+                  return const Scaffold(
+                    body: Center(child: CircularProgressIndicator()),
+                  );
+                }
+
+                final profile = profileSnapshot.data!;
+
+                if (!profile.exists ||
+                    profile.data()?['userCode'] == null) {
+                  return Scaffold(
+                    body: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Text('Your account setup is incomplete.'),
+                          const SizedBox(height: 16),
+                          TextButton(
+                            onPressed: () => auth.signOut(),
+                            child: const Text('Back to Login'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                }
+
+                return HomeScreen();
+              },
+            );
+          },
+        );
       },
     );
   }
 }
+
+
 
 class AuthScreen extends StatefulWidget {
   const AuthScreen({super.key, required this.auth});
@@ -135,6 +198,9 @@ class _AuthScreenState extends State<AuthScreen> {
     if (!_formKey.currentState!.validate()) {
       return;
     }
+    if (_isCreatingAccount) {
+  registrationInProgress.value = true;
+  }   
 
     setState(() {
       _isSubmitting = true;
@@ -157,27 +223,93 @@ class _AuthScreenState extends State<AuthScreen> {
           throw StateError('Kullanıcı hesabı oluşturulamadı.');
         }
 
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'userMail': email,
-          'userName': name,
-          'userSurname': surname,
-        });
+
+
+        
+      try {
+        // Önce kullanıcı profilini ve User Code'u kaydetmeyi deniyor.
+        //Hata olursa Firebase'de profilin aslında kaydedilip kaydedilmediğini kontrol ediyor.
+        //Profil başarıyla kaydedilmişse hesabı silmiyor.
+        //Profil yoksa yeni oluşturulan Authentication hesabını silmeyi deniyor.
+        //Silme başarılıysa giriş bilgilerini temizliyor ve kullanıcıya yeniden kayıt olmasını söylüyor.
+        //Silme işlemi başarısızsa hesabın tamamen temizlendiğini varsaymıyor.
+        await UserCodeService.createUserProfile(
+          uid: user.uid,
+          email: email,
+          name: name,
+          surname: surname,
+        );
+      } catch (error) {
+        try {
+          final profile = await FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .get(const GetOptions(source: Source.server));
+
+          if (profile.exists && profile.data()?['userCode'] != null) {
+            return;
+          }
+
+          await user.delete();
+          await widget.auth.signOut();
+
+          if (mounted) {
+            setState(() {
+              _isCreatingAccount = true;
+              _formKey.currentState?.reset();
+              _emailController.clear();
+              _nameController.clear();
+              _surnameController.clear();
+              _passwordController.clear();
+              _confirmPasswordController.clear();
+              _errorMessage =
+                  'Registration failed. Please create your account again.';
+            });
+          }
+        } catch (cleanupError) {
+          await widget.auth.signOut();
+
+          if (mounted) {
+            setState(() {
+              _errorMessage =
+                  'Account setup could not be completed. Please contact support before registering again.';
+            });
+          }
+        }
+      }
+
+
       } else {
         await widget.auth.signInWithEmailAndPassword(
           email: email,
           password: password,
         );
       }
+    
     } on FirebaseAuthException catch (error) {
       if (mounted) {
         setState(() => _errorMessage = _authErrorMessage(error));
       }
-    } finally {
+    } on FirebaseException catch (error) {
       if (mounted) {
-        setState(() => _isSubmitting = false);
+        setState(() {
+          _errorMessage =
+              'Could not save your profile (${error.code}). Please try again.';
+        });
       }
-    }
+    } catch (error) {
+      if (mounted) {
+        setState(() {
+          _errorMessage = 'Something went wrong. Please try again.';
+        });
+      }
+    } finally {
+  registrationInProgress.value = false;
+
+  if (mounted) {
+    setState(() => _isSubmitting = false);
   }
+}}
 
   String _authErrorMessage(FirebaseAuthException error) {
     switch (error.code) {
@@ -315,12 +447,25 @@ class _AuthScreenState extends State<AuthScreen> {
                   ),
                   if (_isCreatingAccount) ...[
                     const SizedBox(height: 16),
+                    
                     TextFormField(
                       controller: _confirmPasswordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
+                      obscureText: !_isConfirmPasswordVisible,
+                      decoration: InputDecoration(
                         labelText: 'Şifre tekrar',
-                        border: OutlineInputBorder(),
+                        border: const OutlineInputBorder(),
+                        suffixIcon: IconButton(
+                          icon: Icon(
+                            _isConfirmPasswordVisible
+                                ? Icons.visibility
+                                : Icons.visibility_off,
+                          ),
+                          onPressed: () {
+                            setState(() {
+                              _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
+                            });
+                          },
+                        ),
                       ),
                       validator: (value) {
                         if (value != _passwordController.text) {
@@ -330,6 +475,7 @@ class _AuthScreenState extends State<AuthScreen> {
                       },
                     ),
                   ],
+
 
                   if (!_isCreatingAccount)
                   Align(

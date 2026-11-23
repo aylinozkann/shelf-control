@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'stock_screen.dart';
 import 'shopping_list_screen.dart';
 import 'household_screen.dart';
+import 'profile_drawer.dart';
 
 const primaryGreen = Color(0xFF237C60);
 const backgroundColor = Color(0xFFF5F7FB);
@@ -85,32 +86,7 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
 
-      drawer: Drawer(
-        child: ListView(
-          children: [
-            const DrawerHeader(
-              decoration: BoxDecoration(
-                color: primaryGreen,
-              ),
-              child: Align(
-                alignment: Alignment.bottomLeft,
-                child: Text(
-                  'Shelf Control',
-                  style: TextStyle(
-                    color: Colors.white,
-                    fontSize: 26,
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
-              ),
-            ),
-            _drawerItem(Icons.home_rounded, 'Home', 0),
-            _drawerItem(Icons.inventory_2_rounded, 'Stock', 1),
-            _drawerItem(Icons.shopping_cart_rounded, 'Shopping List', 2),
-            _drawerItem(Icons.people_rounded, 'Household', 3),
-          ],
-        ),
-      ),
+      drawer: const ProfileDrawer(),
 
       body: IndexedStack(
         index: selectedIndex,
@@ -381,24 +357,7 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _drawerItem(
-    IconData icon,
-    String title,
-    int index,
-  ) {
-    return ListTile(
-      leading: Icon(
-        icon,
-        color: primaryGreen,
-      ),
-      title: Text(title),
-      selected: selectedIndex == index,
-      onTap: () {
-        Navigator.pop(context);
-        openPage(index);
-      },
-    );
-  }
+ 
 
   Widget _statItem(String number, String label) {
     return Expanded(
