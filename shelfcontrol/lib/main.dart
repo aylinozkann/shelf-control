@@ -74,7 +74,6 @@ class _AuthScreenState extends State<AuthScreen> {
   bool _isCreatingAccount = false;
   bool _isSubmitting = false;
   bool _isPasswordVisible = false;
-  bool _isConfirmPasswordVisible = false;
   String? _errorMessage;
 
 
