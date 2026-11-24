@@ -17,7 +17,11 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
 
   bool isLoading = false;
 
-  Future<void> acceptJoinRequest(String familyId, String userId) async {
+  
+  Future<void> acceptJoinRequest(
+    String familyId,
+    String userId,
+  ) async {
     final currentUser = FirebaseAuth.instance.currentUser;
 
     if (currentUser == null) {
@@ -30,37 +34,63 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
 
       final familyRef = db.collection('families').doc(familyId);
       final userRef = db.collection('users').doc(userId);
+
       final requestRef =
           familyRef.collection('joinRequests').doc(userId);
 
+      final memberRef =
+          familyRef.collection('members').doc(userId);
+
       await db.runTransaction((transaction) async {
+        // First, read all required documents.
         final familyDoc = await transaction.get(familyRef);
         final requestDoc = await transaction.get(requestRef);
+        final memberDoc = await transaction.get(memberRef);
 
         if (!familyDoc.exists || !requestDoc.exists) {
           throw Exception('Required information was not found.');
         }
 
+        // Only the leader can accept requests.
         if (familyDoc.data()?['leaderID'] != currentUser.uid) {
-          throw Exception('Only the household leader can accept requests.');
+          throw Exception(
+            'Only the household leader can accept requests.',
+          );
         }
 
-        if (requestDoc.data()?['status'] != 'pending') {
+        // Request must still be pending.
+        if (requestDoc.data()?['status'] != 'pending' ||
+            requestDoc.data()?['userId'] != userId) {
           throw Exception('This request is no longer pending.');
         }
 
+        // Prevent duplicate memberships.
+        if (memberDoc.exists) {
+          throw Exception('This user is already a member.');
+        }
+
+        // 1. Link user to household.
         transaction.update(userRef, {
           'familyInvolved': familyId,
         });
 
+        // 2. Mark request as accepted.
         transaction.update(requestRef, {
           'status': 'accepted',
         });
 
+        // 3. Register user as a member.
+        transaction.set(memberRef, {
+          'userId': userId,
+          'role': 'member',
+          'joinedAt': FieldValue.serverTimestamp(),
+        });
+
+        // 4. Increase member count.
         transaction.update(familyRef, {
-         'membersCount': FieldValue.increment(1),
-         'lastApprovedUserId': userId,
-       });
+          'membersCount': FieldValue.increment(1),
+          'lastApprovedUserId': userId,
+        });
       });
 
       showMessage('Join request accepted!');
@@ -70,6 +100,64 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
       showMessage(e.toString().replaceFirst('Exception: ', ''));
     }
   }
+
+
+Future<void> rejectJoinRequest(
+  String familyId,
+  String userId,
+) async {
+  final currentUser = FirebaseAuth.instance.currentUser;
+
+  if (currentUser == null) {
+    showMessage('Please log in first.');
+    return;
+  }
+
+  try {
+    final db = FirebaseFirestore.instance;
+
+    final familyRef = db.collection('families').doc(familyId);
+
+    final requestRef =
+        familyRef.collection('joinRequests').doc(userId);
+
+    await db.runTransaction((transaction) async {
+      // Read household and request information.
+      final familyDoc = await transaction.get(familyRef);
+      final requestDoc = await transaction.get(requestRef);
+
+      if (!familyDoc.exists || !requestDoc.exists) {
+        throw Exception('Required information was not found.');
+      }
+
+      // Only the household leader can reject requests.
+      if (familyDoc.data()?['leaderID'] != currentUser.uid) {
+        throw Exception(
+          'Only the household leader can reject requests.',
+        );
+      }
+
+      // Only pending requests can be rejected.
+      if (requestDoc.data()?['status'] != 'pending' ||
+          requestDoc.data()?['userId'] != userId) {
+        throw Exception('This request is no longer pending.');
+      }
+
+      // Reject the request.
+      transaction.update(requestRef, {
+        'status': 'rejected',
+      });
+    });
+
+    showMessage('Join request rejected!');
+  } on FirebaseException catch (e) {
+    showMessage('Firebase error: ${e.message ?? e.code}');
+  } catch (e) {
+    showMessage(e.toString().replaceFirst('Exception: ', ''));
+  }
+}
+
+
 
   void showMessage(String message) {
     if (!mounted) return;
@@ -180,6 +268,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
         'userId': user.uid,
         'userName': userData?['userName'] ?? '',
         'userSurname': userData?['userSurname'] ?? '',
+        'userCode': userData?['userCode'] ?? '',
         'status': 'pending',
         'createdAt': FieldValue.serverTimestamp(),
       });
@@ -212,6 +301,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
   Widget buildHouseholdDetails(
     Map<String, dynamic> familyData,
     String currentUserId,
+    String familyId,
   ) {
     const purple = Color(0xFF8872CF);
 
@@ -337,6 +427,137 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                       Text('$membersCount'),
                     ],
                   ),
+
+                if (isLeader) ...[
+                  const SizedBox(height: 24),
+                  const Divider(),
+                  const SizedBox(height: 16),
+
+                  const Text(
+                    'Pending Join Requests',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.bold,
+                    ),
+                  ),
+
+                  const SizedBox(height: 12),
+
+                  StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+                    stream: FirebaseFirestore.instance
+                        .collection('families')
+                        .doc(familyId)
+                        .collection('joinRequests')
+                        .where('status', isEqualTo: 'pending')
+                        .snapshots(),
+                    builder: (context, snapshot) {
+                      if (snapshot.hasError) {
+                        return const Text('Could not load join requests.');
+                      }
+
+                      if (!snapshot.hasData) {
+                        return const CircularProgressIndicator();
+                      }
+
+                      final requests = snapshot.data!.docs;
+
+                      if (requests.isEmpty) {
+                        return const Text('No pending requests.');
+                      }
+
+                      return Column(
+                        children: requests.map((request) {
+                          final data = request.data();
+
+                          final name = data['userName'] ?? '';
+                          final surname = data['userSurname'] ?? '';
+                          final userCode =
+                              data['userCode'] ?? 'Code unavailable';
+
+                          
+                          return Card(
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  ListTile(
+                                    contentPadding: EdgeInsets.zero,
+                                    leading: const Icon(Icons.person_outline),
+                                    title: Text('$name $surname'),
+                                    subtitle: Text(userCode),
+                                  ),
+
+                                  const SizedBox(height: 8),
+
+                                  Row(
+                                    children: [
+                                      Expanded(
+                                        child: ElevatedButton(
+                                          onPressed: isLoading
+                                              ? null
+                                              : () async {
+                                                  setState(() {
+                                                    isLoading = true;
+                                                  });
+
+                                                  try {
+                                                    await acceptJoinRequest(
+                                                      familyId,
+                                                      request.id,
+                                                    );
+                                                  } finally {
+                                                    if (mounted) {
+                                                      setState(() {
+                                                        isLoading = false;
+                                                      });
+                                                    }
+                                                  }
+                                                },
+                                          child: const Text('Accept'),
+                                        ),
+                                      ),
+
+                                      const SizedBox(width: 10),
+
+                                      Expanded(
+                                        child: OutlinedButton(
+                                          onPressed: isLoading
+                                              ? null
+                                              : () async {
+                                                  setState(() {
+                                                    isLoading = true;
+                                                  });
+
+                                                  try {
+                                                    await rejectJoinRequest(
+                                                      familyId,
+                                                      request.id,
+                                                    );
+                                                  } finally {
+                                                    if (mounted) {
+                                                      setState(() {
+                                                        isLoading = false;
+                                                      });
+                                                    }
+                                                  }
+                                                },
+                                          child: const Text('Reject'),
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+
+                        }).toList(),
+                      );
+                    },
+                  ),
+                ],
+
                 ],
               ),
             ),
@@ -418,6 +639,7 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
             return buildHouseholdDetails(
               familySnapshot.data!.data()!,
               user.uid,
+              familyId,
             );
           },
         );
