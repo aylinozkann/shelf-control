@@ -69,6 +69,80 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
     }
   }
 
+  // The leader can list approved requests using the existing Firestore rules.
+  // The leader's own details come from their user document.
+  Widget buildHouseholdMembers(
+    String familyId,
+    Map<String, dynamic> leaderData,
+  ) {
+    const purple = Color(0xFF8872CF);
+    const darkText = Color(0xFF152D28);
+
+    final leaderName =
+        '${leaderData['userName'] ?? ''} ${leaderData['userSurname'] ?? ''}'
+            .trim();
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('families')
+          .doc(familyId)
+          .collection('joinRequests')
+          .where('status', isEqualTo: 'accepted')
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Text('Could not load household members.');
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final acceptedRequests = snapshot.data!.docs;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Household members',
+              style: TextStyle(
+                color: darkText,
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFF0EBFF),
+                  child: Icon(Icons.person, color: purple),
+                ),
+                title: Text(leaderName.isEmpty ? 'Household leader' : leaderName),
+                subtitle: const Text('Leader'),
+              ),
+            ),
+            ...acceptedRequests.map((request) {
+              final data = request.data();
+              final name =
+                  '${data['userName'] ?? ''} ${data['userSurname'] ?? ''}'
+                      .trim();
+              return Card(
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFF0EBFF),
+                    child: Icon(Icons.person_outline, color: purple),
+                  ),
+                  title: Text(name.isEmpty ? 'Household member' : name),
+                  subtitle: const Text('Member'),
+                ),
+              );
+            }),
+            const SizedBox(height: 20),
+          ],
+        );
+      },
+    );
+  }
+
   void showMessage(String message) {
     if (!mounted) return;
 
@@ -468,8 +542,14 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                       return const SizedBox.shrink();
                     }
 
-                    return StreamBuilder<
-                        QuerySnapshot<Map<String, dynamic>>>(
+                    return Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        buildHouseholdMembers(
+                          familyId,
+                          userSnapshot.data!.data() ?? {},
+                        ),
+                        StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
                       stream: FirebaseFirestore.instance
                           .collection('families')
                           .doc(familyId)
@@ -548,6 +628,8 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
                           ],
                         );
                       },
+                        ),
+                      ],
                     );
                   },
                 );
