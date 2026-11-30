@@ -101,6 +101,79 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
     }
   }
 
+  // The leader can list approved requests using the existing Firestore rules.
+  // The leader's own details come from their user document.
+  Widget buildHouseholdMembers(
+    String familyId,
+    Map<String, dynamic> leaderData,
+  ) {
+    const purple = Color(0xFF8872CF);
+    const darkText = Color(0xFF152D28);
+
+    final leaderName =
+        '${leaderData['userName'] ?? ''} ${leaderData['userSurname'] ?? ''}'
+            .trim();
+
+    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+      stream: FirebaseFirestore.instance
+          .collection('families')
+          .doc(familyId)
+          .collection('joinRequests')
+          .where('status', isEqualTo: 'accepted')
+          .snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Text('Could not load household members.');
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+
+        final acceptedRequests = snapshot.data!.docs;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Household members',
+              style: TextStyle(
+                color: darkText,
+                fontSize: 19,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 12),
+            Card(
+              child: ListTile(
+                leading: const CircleAvatar(
+                  backgroundColor: Color(0xFFF0EBFF),
+                  child: Icon(Icons.person, color: purple),
+                ),
+                title: Text(leaderName.isEmpty ? 'Household leader' : leaderName),
+                subtitle: const Text('Leader'),
+              ),
+            ),
+            ...acceptedRequests.map((request) {
+              final data = request.data();
+              final name =
+                  '${data['userName'] ?? ''} ${data['userSurname'] ?? ''}'
+                      .trim();
+              return Card(
+                child: ListTile(
+                  leading: const CircleAvatar(
+                    backgroundColor: Color(0xFFF0EBFF),
+                    child: Icon(Icons.person_outline, color: purple),
+                  ),
+                  title: Text(name.isEmpty ? 'Household member' : name),
+                  subtitle: const Text('Member'),
+                ),
+              );
+            }),
+            const SizedBox(height: 20),
+          ],
+        );
+      },
+    );
+  }
 
 Future<void> rejectJoinRequest(
   String familyId,
@@ -868,7 +941,42 @@ Future<void> rejectJoinRequest(
                         'Send Join Request',
                         style: TextStyle(
                           fontWeight: FontWeight.bold,
-                        ),
+                         ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 20),
+           
+            
+
+          
+
+            const SizedBox(height: 15),
+
+            // Information card
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: lightPurple,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: const Row(
+                children: [
+                  Icon(
+                    Icons.people_outline_rounded,
+                    color: purple,
+                  ),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      'Manage household members and keep everyone connected.',
+                      style: TextStyle(
+                        color: Color(0xFF65548E),
+                        fontSize: 12,
                       ),
                     ),
                   ),
