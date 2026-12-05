@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 
 import 'home_screen.dart';
+import 'user_code_service.dart';
 import 'firebase_options.dart';
 
 Future<void> main() async {
@@ -35,22 +36,154 @@ class AuthGate extends StatelessWidget {
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
       stream: auth.authStateChanges(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
+      builder: (context, authSnapshot) {
+        if (authSnapshot.hasError) {
           return const _AuthErrorScreen();
         }
-        if (snapshot.connectionState == ConnectionState.waiting) {
+        if (authSnapshot.connectionState == ConnectionState.waiting) {
           return const Scaffold(
             body: Center(child: CircularProgressIndicator()),
           );
         }
-
-        final user = snapshot.data;
+        final user = authSnapshot.data;
         if (user == null) {
           return AuthScreen(auth: auth);
         }
-        return HomeScreen();
+
+        // Authentication alone is not enough. Wait until the Firestore
+        // profile exists before opening HomeScreen.
+        return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+          stream: FirebaseFirestore.instance
+              .collection('users')
+              .doc(user.uid)
+              .snapshots(),
+          builder: (context, profileSnapshot) {
+            if (profileSnapshot.hasError) {
+              return Scaffold(
+                body: Center(
+                  child: Text('Profile error: ${profileSnapshot.error}'),
+                ),
+              );
+            }
+            if (!profileSnapshot.hasData) {
+              return const Scaffold(
+                body: Center(child: CircularProgressIndicator()),
+              );
+            }
+            if (!profileSnapshot.data!.exists) {
+              return _CompleteProfileScreen(user: user);
+            }
+            return HomeScreen();
+          },
+        );
       },
+    );
+  }
+}
+
+// Also repairs existing test accounts that have an Authentication account
+// but no Firestore user profile, without deleting or registering again.
+class _CompleteProfileScreen extends StatefulWidget {
+  const _CompleteProfileScreen({required this.user});
+
+  final User user;
+
+  @override
+  State<_CompleteProfileScreen> createState() =>
+      _CompleteProfileScreenState();
+}
+
+class _CompleteProfileScreenState extends State<_CompleteProfileScreen> {
+  final nameController = TextEditingController();
+  final surnameController = TextEditingController();
+  bool saving = false;
+  String? errorText;
+
+  @override
+  void dispose() {
+    nameController.dispose();
+    surnameController.dispose();
+    super.dispose();
+  }
+
+  Future<void> saveProfile() async {
+    final name = nameController.text.trim();
+    final surname = surnameController.text.trim();
+    if (name.isEmpty || surname.isEmpty) {
+      setState(() => errorText = 'Enter your name and surname.');
+      return;
+    }
+    setState(() {
+      saving = true;
+      errorText = null;
+    });
+    try {
+      await UserCodeService.createUserProfile(
+        uid: widget.user.uid,
+        email: widget.user.email ?? '',
+        name: name,
+        surname: surname,
+      );
+      // AuthGate's profile stream will switch to HomeScreen automatically.
+    } on StateError catch (e) {
+      // A simultaneous registration request may have created the profile.
+      final profile = await FirebaseFirestore.instance
+          .collection('users').doc(widget.user.uid).get();
+      if (!profile.exists && mounted) {
+        setState(() => errorText = e.message);
+      }
+    } catch (e) {
+      if (mounted) setState(() => errorText = e.toString());
+    } finally {
+      if (mounted) setState(() => saving = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Complete profile')),
+      body: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 420),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const Text('Your account exists, but your Firestore profile '
+                    'is missing. Complete it to continue.'),
+                const SizedBox(height: 16),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(labelText: 'Name'),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  controller: surnameController,
+                  decoration: const InputDecoration(labelText: 'Surname'),
+                ),
+                if (errorText != null) ...[
+                  const SizedBox(height: 12),
+                  Text(errorText!, style: const TextStyle(color: Colors.red)),
+                ],
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: saving ? null : saveProfile,
+                  child: Text(saving ? 'Saving...' : 'Save profile'),
+                ),
+                
+                TextButton(
+                  onPressed: saving
+                      ? null
+                      : () => FirebaseAuth.instance.signOut(),
+                  child: const Text('Logout'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -155,11 +288,12 @@ class _AuthScreenState extends State<AuthScreen> {
           throw StateError('Kullanıcı hesabı oluşturulamadı.');
         }
 
-        await FirebaseFirestore.instance.collection('users').doc(user.uid).set({
-          'userMail': email,
-          'userName': name,
-          'userSurname': surname,
-        });
+        await UserCodeService.createUserProfile(
+          uid: user.uid,
+          email: email,
+          name: name,
+          surname: surname,
+        );
       } else {
         await widget.auth.signInWithEmailAndPassword(
           email: email,
@@ -169,6 +303,16 @@ class _AuthScreenState extends State<AuthScreen> {
     } on FirebaseAuthException catch (error) {
       if (mounted) {
         setState(() => _errorMessage = _authErrorMessage(error));
+      }
+    } on FirebaseException catch (error) {
+      debugPrint('REGISTER FIREBASE ERROR: ${error.code} - ${error.message}');
+      if (mounted) {
+        setState(() => _errorMessage = error.message ?? error.code);
+      }
+    } catch (error) {
+      debugPrint('REGISTER ERROR: $error');
+      if (mounted) {
+        setState(() => _errorMessage = error.toString());
       }
     } finally {
       if (mounted) {
