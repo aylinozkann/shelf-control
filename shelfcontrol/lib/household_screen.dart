@@ -16,6 +16,8 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
   final TextEditingController familyIdController = TextEditingController();
 
   bool isLoading = false;
+  bool membersExpanded = false;
+  String? _lastNameSyncKey;
 
   
   Future<void> acceptJoinRequest(
@@ -101,25 +103,48 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
     }
   }
 
-  // The leader can list approved requests using the existing Firestore rules.
-  // The leader's own details come from their user document.
-  Widget buildHouseholdMembers(
+  // Each user publishes only their own name to the household's member record.
+  // The security rules verify both fields against that user's private profile.
+  Future<void> _syncOwnMemberName(
     String familyId,
-    Map<String, dynamic> leaderData,
-  ) {
+    String uid,
+    Map<String, dynamic> userData,
+  ) async {
+    try {
+      final memberRef = FirebaseFirestore.instance
+          .collection('families')
+          .doc(familyId)
+          .collection('members')
+          .doc(uid);
+      final member = await memberRef.get();
+      if (!member.exists) return;
+
+      final firstName = userData['userName'] as String? ?? '';
+      final lastName = userData['userSurname'] as String? ?? '';
+      if (firstName.isEmpty || lastName.isEmpty) return;
+      if (member.data()?['userName'] == firstName &&
+          member.data()?['userSurname'] == lastName) {
+      return;
+          }
+
+      await memberRef.update({
+        'userName': firstName,
+        'userSurname': lastName,
+      });
+    } on FirebaseException catch (error) {
+      debugPrint('Member name sync failed: ${error.code}');
+    }
+  }
+
+  Widget buildHouseholdMembers(String familyId) {
     const purple = Color(0xFF8872CF);
     const darkText = Color(0xFF152D28);
-
-    final leaderName =
-        '${leaderData['userName'] ?? ''} ${leaderData['userSurname'] ?? ''}'
-            .trim();
 
     return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
       stream: FirebaseFirestore.instance
           .collection('families')
           .doc(familyId)
-          .collection('joinRequests')
-          .where('status', isEqualTo: 'accepted')
+          .collection('members')
           .snapshots(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
@@ -129,7 +154,14 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
           return const Center(child: CircularProgressIndicator());
         }
 
-        final acceptedRequests = snapshot.data!.docs;
+        final members = snapshot.data!.docs.toList()
+          ..sort((a, b) {
+            final aLeader = a.data()['role'] == 'leader';
+            final bLeader = b.data()['role'] == 'leader';
+            if (aLeader != bLeader) return aLeader ? -1 : 1;
+            return a.id.compareTo(b.id);
+          });
+
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -142,29 +174,23 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
               ),
             ),
             const SizedBox(height: 12),
-            Card(
-              child: ListTile(
-                leading: const CircleAvatar(
-                  backgroundColor: Color(0xFFF0EBFF),
-                  child: Icon(Icons.person, color: purple),
-                ),
-                title: Text(leaderName.isEmpty ? 'Household leader' : leaderName),
-                subtitle: const Text('Leader'),
-              ),
-            ),
-            ...acceptedRequests.map((request) {
-              final data = request.data();
+            ...members.map((member) {
+              final data = member.data();
               final name =
                   '${data['userName'] ?? ''} ${data['userSurname'] ?? ''}'
                       .trim();
+              final isLeader = data['role'] == 'leader';
               return Card(
                 child: ListTile(
-                  leading: const CircleAvatar(
-                    backgroundColor: Color(0xFFF0EBFF),
-                    child: Icon(Icons.person_outline, color: purple),
+                  leading: CircleAvatar(
+                    backgroundColor: const Color(0xFFF0EBFF),
+                    child: Icon(
+                      isLeader ? Icons.person : Icons.person_outline,
+                      color: purple,
+                    ),
                   ),
-                  title: Text(name.isEmpty ? 'Household member' : name),
-                  subtitle: const Text('Member'),
+                  title: Text(name.isEmpty ? 'Name not available yet' : name),
+                  subtitle: Text(isLeader ? 'Leader' : 'Member'),
                 ),
               );
             }),
@@ -375,6 +401,7 @@ Future<void> rejectJoinRequest(
     Map<String, dynamic> familyData,
     String currentUserId,
     String familyId,
+    Map<String, dynamic> currentUserData,
   ) {
     const purple = Color(0xFF8872CF);
 
@@ -491,15 +518,32 @@ Future<void> rejectJoinRequest(
 
                   const Divider(height: 35),
 
-                  Row(
-                    children: [
-                      const Icon(Icons.people_outline),
-                      const SizedBox(width: 10),
-                      const Text('Members'),
-                      const Spacer(),
-                      Text('$membersCount'),
-                    ],
+                  InkWell(
+                    borderRadius: BorderRadius.circular(12),
+                    onTap: () {
+                      setState(() => membersExpanded = !membersExpanded);
+                    },
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8),
+                      child: Row(
+                        children: [
+                          const Icon(Icons.people_outline),
+                          const SizedBox(width: 10),
+                          const Text('Members'),
+                          const Spacer(),
+                          Text('$membersCount'),
+                          const SizedBox(width: 8),
+                          Icon(membersExpanded
+                              ? Icons.keyboard_arrow_up
+                              : Icons.keyboard_arrow_down),
+                        ],
+                      ),
+                    ),
                   ),
+                  if (membersExpanded) ...[
+                    const SizedBox(height: 12),
+                    buildHouseholdMembers(familyId),
+                  ],
 
                 if (isLeader) ...[
                   const SizedBox(height: 24),
@@ -709,10 +753,17 @@ Future<void> rejectJoinRequest(
               );
             }
 
+            final syncKey = '$familyId:${user.uid}';
+            if (_lastNameSyncKey != syncKey) {
+              _lastNameSyncKey = syncKey;
+              _syncOwnMemberName(familyId, user.uid, userData);
+            }
+
             return buildHouseholdDetails(
               familySnapshot.data!.data()!,
               user.uid,
               familyId,
+              userData,
             );
           },
         );
