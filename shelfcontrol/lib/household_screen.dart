@@ -84,6 +84,8 @@ class _HouseholdScreenState extends State<HouseholdScreen> {
         // 3. Register user as a member.
         transaction.set(memberRef, {
           'userId': userId,
+          'userName': requestDoc.data()?['userName'] ?? '',
+          'userSurname': requestDoc.data()?['userSurname'] ?? '',
           'role': 'member',
           'joinedAt': FieldValue.serverTimestamp(),
         });

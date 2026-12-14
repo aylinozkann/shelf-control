@@ -4,130 +4,497 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    function signedIn() {
-      return request.auth != null;
-    }
+    // =====================================================
+    // DEFAULT SECURITY
+    // Deny everything unless explicitly allowed below.
+    // =====================================================
 
-    function familyPath(familyId) {
-      return /databases/$(database)/documents/families/$(familyId);
-    }
-
-    function userPath(userId) {
-      return /databases/$(database)/documents/users/$(userId);
-    }
-
-    function joinRequestPath(familyId, userId) {
-      return /databases/$(database)/documents/families/$(familyId)/joinRequests/$(userId);
-    }
-
-    function isLeader(familyId) {
-      return signedIn()
-        && get(familyPath(familyId)).data.leaderID == request.auth.uid;
-    }
-
-    function userCanJoin(familyId, userId) {
-      return exists(userPath(userId))
-        && get(userPath(userId)).data.get('familyInvolved', '') == ''
-        && getAfter(userPath(userId)).data.familyInvolved == familyId;
-    }
-
-    function requestIsAccepted(familyId, userId) {
-      return exists(joinRequestPath(familyId, userId))
-        && get(joinRequestPath(familyId, userId)).data.status == 'pending'
-        && getAfter(joinRequestPath(familyId, userId)).data.status == 'accepted';
-    }
-
-    function familyCountIncreased(familyId, userId) {
-      return getAfter(familyPath(familyId)).data.membersCount
-          == get(familyPath(familyId)).data.membersCount + 1
-        && getAfter(familyPath(familyId)).data.lastApprovedUserId == userId;
-    }
-
-    // Deny everything else
     match /{document=**} {
       allow read, write: if false;
     }
 
-    // User information
+
+    // =====================================================
+    // USER PROFILES
+    // Collection: users/{userId}
+    // =====================================================
+
     match /users/{userId} {
 
-      allow create: if signedIn()
-        && request.auth.uid == userId
-        && request.resource.data.userMail == request.auth.token.email;
+      // REGISTER USER
+      // Users can create only their own profile.
+      // A new user must not belong to a household.
 
-      allow read: if signedIn()
+      allow create: if request.auth != null
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasAll([
+          'userMail',
+          'userName',
+          'userSurname',
+          'userCode',
+          'familyInvolved'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'userMail',
+          'userName',
+          'userSurname',
+          'userCode',
+          'familyInvolved'
+        ])
+        && request.resource.data.userMail == request.auth.token.email
+        && request.resource.data.userCode
+             .matches('^#U[A-HJ-NP-Z2-9]{10}$')
+        && request.resource.data.familyInvolved == ''
+        && getAfter(
+          /databases/$(database)/documents/userCodes/$(request.resource.data.userCode.replace('^#', ''))
+        ).data.userId == userId;
+
+
+      // READ USER PROFILE
+      // Users can read only their own profile.
+
+      allow read: if request.auth != null
         && request.auth.uid == userId;
 
-      // Update membership after approval
-      allow update: if signedIn()
-        && resource.data.get('familyInvolved', '') == ''
-        && request.resource.data.familyInvolved is string
-        && request.resource.data.familyInvolved != ''
+
+      // UPDATE USER PROFILE
+      // Two allowed situations:
+      // 1. A user creates their own household.
+      // 2. A leader accepts another user's join request.
+      //
+      // Only familyInvolved can be changed.
+
+      allow update: if request.auth != null
+        && resource.data.get('familyInvolved', null) == ''
         && request.resource.data.diff(resource.data)
-            .affectedKeys().hasOnly(['familyInvolved'])
-        && isLeader(request.resource.data.familyInvolved)
-        && requestIsAccepted(
-          request.resource.data.familyInvolved,
-          userId
-        )
-        && familyCountIncreased(
-          request.resource.data.familyInvolved,
-          userId
+             .affectedKeys().hasOnly(['familyInvolved'])
+        && request.resource.data.familyInvolved is string
+        && (
+
+          // CASE 1: CREATOR JOINS THEIR NEW HOUSEHOLD
+          (
+            request.auth.uid == userId
+
+            && !exists(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)
+            )
+
+            && getAfter(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)
+            ).data.leaderID == userId
+
+            && getAfter(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)/members/$(userId)
+            ).data.role == 'leader'
+          )
+
+          ||
+
+          // CASE 2: LEADER ACCEPTS A JOIN REQUEST
+          (
+            request.auth.uid != userId
+            && request.resource.data.familyInvolved != ''
+
+            // Only the household leader can approve.
+            && get(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)
+            ).data.leaderID == request.auth.uid
+
+            // Request must currently be pending.
+            && get(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)/joinRequests/$(userId)
+            ).data.status == 'pending'
+
+            // Request must become accepted.
+            && getAfter(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)/joinRequests/$(userId)
+            ).data.status == 'accepted'
+
+            // User must not already be a member.
+            && !exists(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)/members/$(userId)
+            )
+
+            // Membership must be created in the same operation.
+            && getAfter(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)/members/$(userId)
+            ).data.role == 'member'
+
+            // Household must identify the approved user.
+            && getAfter(
+              /databases/$(database)/documents/families/$(request.resource.data.familyInvolved)
+            ).data.lastApprovedUserId == userId
+          )
         );
+
+
+      // User profiles cannot be deleted.
 
       allow delete: if false;
     }
 
-    // Household information
+
+    // =====================================================
+    // USER CODE REGISTRY
+    // Collection: userCodes/{codeId}
+    // Existing registration system - unchanged.
+    // =====================================================
+
+    match /userCodes/{codeId} {
+
+      // Signed-in users can look up a specific code.
+      allow get: if request.auth != null;
+
+      // Listing all user codes is forbidden.
+      allow list: if false;
+
+      // Create a code linked to the authenticated user.
+      allow create: if request.auth != null
+        && codeId.matches('^U[A-HJ-NP-Z2-9]{10}$')
+        && request.resource.data.keys().hasOnly(['userId'])
+        && request.resource.data.keys().hasAll(['userId'])
+        && request.resource.data.userId == request.auth.uid
+        && getAfter(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.userCode == '#' + codeId;
+
+      // Codes cannot be edited or deleted.
+      allow update, delete: if false;
+    }
+
+
+    // =====================================================
+    // HOUSEHOLD CODE REGISTRY
+    // Collection: householdCodes/{codeId}
+    // Existing household code system - unchanged.
+    // =====================================================
+
+    match /householdCodes/{codeId} {
+
+      // Signed-in users can look up a specific code.
+      allow get: if request.auth != null;
+
+      // Listing all household codes is forbidden.
+      allow list: if false;
+
+      // Code creation is linked to new household creation.
+      allow create: if request.auth != null
+        && codeId.matches('^H[A-HJ-NP-Z2-9]{10}$')
+        && request.resource.data.keys().hasOnly(['familyId'])
+        && request.resource.data.keys().hasAll(['familyId'])
+        && request.resource.data.familyId is string
+        && !exists(
+          /databases/$(database)/documents/families/$(request.resource.data.familyId)
+        )
+        && getAfter(
+          /databases/$(database)/documents/families/$(request.resource.data.familyId)
+        ).data.leaderID == request.auth.uid
+        && getAfter(
+          /databases/$(database)/documents/families/$(request.resource.data.familyId)
+        ).data.householdCode == '#' + codeId;
+
+      // Household codes cannot be edited or deleted.
+      allow update, delete: if false;
+    }
+
+
+    // =====================================================
+    // HOUSEHOLD INFORMATION
+    // Collection: families/{familyId}
+    // =====================================================
+
     match /families/{familyId} {
 
-      // Find household by ID
-      allow get: if signedIn();
+      // HOUSEHOLD LOOKUP
+      // Signed-in users can read a specific household.
+      allow get: if request.auth != null;
 
-      allow list, create, delete: if false;
+      // Listing all households is forbidden.
+      allow list: if false;
 
-      // Update member count only during a valid approval
-      allow update: if signedIn()
+
+      // CREATE HOUSEHOLD
+      // Only the authenticated creator becomes its leader.
+      // A new household starts with one member.
+
+      allow create: if request.auth != null
+        && request.resource.data.keys().hasAll([
+          'familyName',
+          'householdCode',
+          'leaderID',
+          'membersCount',
+          'createdAt'
+        ])
+        && request.resource.data.keys().hasOnly([
+          'familyName',
+          'householdCode',
+          'leaderID',
+          'membersCount',
+          'createdAt'
+        ])
+        && request.resource.data.familyName is string
+        && request.resource.data.familyName.size() > 0
+        && request.resource.data.familyName.size() <= 30
+        && request.resource.data.householdCode is string
+        && request.resource.data.householdCode
+             .matches('^#H[A-HJ-NP-Z2-9]{10}$')
+        && request.resource.data.leaderID == request.auth.uid
+        && request.resource.data.membersCount == 1
+        && request.resource.data.createdAt == request.time
+
+        // Creator must not already belong to a household.
+        && get(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.familyInvolved == ''
+
+        // Creator must be linked to the new household.
+        && getAfter(
+          /databases/$(database)/documents/users/$(request.auth.uid)
+        ).data.familyInvolved == familyId
+
+        // Creator must receive the leader role.
+        && getAfter(
+          /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+        ).data.role == 'leader'
+
+        // Household Code must point to this household.
+        && getAfter(
+          /databases/$(database)/documents/householdCodes/$(request.resource.data.householdCode.replace('^#', ''))
+        ).data.familyId == familyId;
+
+
+      // UPDATE HOUSEHOLD
+      // Only the leader can increase membersCount by one.
+      // This must be linked to accepting a pending request.
+      //
+      // No changes to household name, leader or code.
+      //
+      // New field:
+      // lastApprovedUserId = UID of the approved user.
+
+      allow update: if request.auth != null
         && resource.data.leaderID == request.auth.uid
+
+        // Only these two fields can change.
         && request.resource.data.diff(resource.data)
-            .affectedKeys().hasOnly([
-              'membersCount',
-              'lastApprovedUserId'
-            ])
-        && request.resource.data.diff(resource.data)
-            .affectedKeys().hasAll([
-              'membersCount',
-              'lastApprovedUserId'
-            ])
-        && request.resource.data.membersCount is int
-        && request.resource.data.membersCount
-            == resource.data.membersCount + 1
+             .affectedKeys().hasOnly([
+               'membersCount',
+               'lastApprovedUserId'
+             ])
+
+        // The member count must increase by exactly one.
+        && resource.data.membersCount is int
+        && request.resource.data.membersCount ==
+             resource.data.membersCount + 1
+
+        // The approved user must have a valid UID.
         && request.resource.data.lastApprovedUserId is string
-        && requestIsAccepted(
-          familyId,
-          request.resource.data.lastApprovedUserId
+        && request.resource.data.lastApprovedUserId != ''
+
+        // The request must currently be pending.
+        && get(
+          /databases/$(database)/documents/families/$(familyId)/joinRequests/$(request.resource.data.lastApprovedUserId)
+        ).data.status == 'pending'
+
+        // The request must become accepted.
+        && getAfter(
+          /databases/$(database)/documents/families/$(familyId)/joinRequests/$(request.resource.data.lastApprovedUserId)
+        ).data.status == 'accepted'
+
+        // User must be linked to this household.
+        && getAfter(
+          /databases/$(database)/documents/users/$(request.resource.data.lastApprovedUserId)
+        ).data.familyInvolved == familyId
+
+        // Membership must not exist before approval.
+        && !exists(
+          /databases/$(database)/documents/families/$(familyId)/members/$(request.resource.data.lastApprovedUserId)
         )
-        && userCanJoin(
-          familyId,
-          request.resource.data.lastApprovedUserId
-        );
 
-      // Join requests
-      match /joinRequests/{userId} {
+        // Membership must be created in this operation.
+        && getAfter(
+          /databases/$(database)/documents/families/$(familyId)/members/$(request.resource.data.lastApprovedUserId)
+        ).data.role == 'member';
 
-        // Request owner or household leader
-        allow get: if signedIn()
-          && (
-            request.auth.uid == userId
-            || isLeader(familyId)
+
+      // Households cannot be deleted.
+      allow delete: if false;
+
+
+      // ===================================================
+      // HOUSEHOLD MEMBERS
+      // Collection: families/{familyId}/members/{memberId}
+      // ===================================================
+
+      match /members/{memberId} {
+
+        // Only current members can read the member records.
+
+        allow read: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
           );
 
-        // Only leader can list requests
-        allow list: if isLeader(familyId);
 
-        // Send a join request
-        allow create: if signedIn()
+        // CREATE MEMBER
+        // Two allowed situations:
+        //
+        // 1. Household creator registers themselves as leader.
+        // 2. Household leader accepts a new member.
+
+        allow create: if request.auth != null
+
+          // Allowed member document fields.
+          && request.resource.data.keys().hasAll([
+            'userId',
+            'role',
+            'joinedAt'
+          ])
+          && request.resource.data.keys().hasOnly([
+            'userId',
+            'role',
+            'joinedAt',
+            'userName',
+            'userSurname'
+          ])
+
+          // The document must belong to this user.
+          && request.resource.data.userId == memberId
+          && request.resource.data.joinedAt == request.time
+
+          && (
+
+            // CASE 1: CREATE THE FIRST LEADER
+            (
+              request.auth.uid == memberId
+
+              // Household must be newly created.
+              && !exists(
+                /databases/$(database)/documents/families/$(familyId)
+              )
+
+              && request.resource.data.role == 'leader'
+              && !request.resource.data.keys().hasAny([
+              'userName',
+              'userSurname'
+              ])
+
+              && getAfter(
+                /databases/$(database)/documents/families/$(familyId)
+              ).data.leaderID == memberId
+
+              && getAfter(
+                /databases/$(database)/documents/users/$(memberId)
+              ).data.familyInvolved == familyId
+            )
+
+            ||
+
+            // CASE 2: ACCEPT A NEW MEMBER
+            (
+              request.auth.uid != memberId
+              && request.resource.data.role == 'member'
+              && (
+  !request.resource.data.keys().hasAny([
+    'userName',
+    'userSurname'
+  ])
+  ||
+  (
+    request.resource.data.userName is string
+    && request.resource.data.userSurname is string
+
+    && request.resource.data.userName == get(
+      /databases/$(database)/documents/families/$(familyId)/joinRequests/$(memberId)
+    ).data.userName
+
+    && request.resource.data.userSurname == get(
+      /databases/$(database)/documents/families/$(familyId)/joinRequests/$(memberId)
+    ).data.userSurname
+  )
+)
+              // Only the leader can add members.
+              && get(
+                /databases/$(database)/documents/families/$(familyId)
+              ).data.leaderID == request.auth.uid
+
+              // A pending request must exist.
+              && get(
+                /databases/$(database)/documents/families/$(familyId)/joinRequests/$(memberId)
+              ).data.status == 'pending'
+
+              // Request must become accepted.
+              && getAfter(
+                /databases/$(database)/documents/families/$(familyId)/joinRequests/$(memberId)
+              ).data.status == 'accepted'
+
+              // User must join this household.
+              && getAfter(
+                /databases/$(database)/documents/users/$(memberId)
+              ).data.familyInvolved == familyId
+
+              // Household must record the approved user.
+              && getAfter(
+                /databases/$(database)/documents/families/$(familyId)
+              ).data.lastApprovedUserId == memberId
+            )
+          );
+
+
+        // Membership roles cannot be edited or deleted yet.
+        allow update: if request.auth != null
+  && request.auth.uid == memberId
+  && resource.data.userId == memberId
+  && request.resource.data.diff(resource.data)
+       .affectedKeys().hasOnly(['userName', 'userSurname'])
+  && request.resource.data.keys().hasAll([
+    'userName',
+    'userSurname'
+  ])
+  && request.resource.data.userName is string
+  && request.resource.data.userSurname is string
+  && get(
+    /databases/$(database)/documents/users/$(memberId)
+  ).data.familyInvolved == familyId
+  && request.resource.data.userName == get(
+    /databases/$(database)/documents/users/$(memberId)
+  ).data.userName
+  && request.resource.data.userSurname == get(
+    /databases/$(database)/documents/users/$(memberId)
+  ).data.userSurname;
+
+allow delete: if false;
+      }
+
+
+      // ===================================================
+      // HOUSEHOLD JOIN REQUESTS
+      // Collection: families/{familyId}/joinRequests/{userId}
+      // ===================================================
+
+      match /joinRequests/{userId} {
+
+        // READ JOIN REQUEST
+        // A user can read their own request.
+        // The household leader can also read requests.
+
+        allow get: if request.auth != null
+          && (
+            request.auth.uid == userId
+
+            || get(
+              /databases/$(database)/documents/families/$(familyId)
+            ).data.leaderID == request.auth.uid
+          );
+
+
+        // CREATE JOIN REQUEST
+        // Only the requesting user can submit a request.
+        // Existing Join Request system is preserved.
+
+        allow create: if request.auth != null
           && request.auth.uid == userId
+
           && request.resource.data.keys().hasAll([
             'userId',
             'userName',
@@ -135,34 +502,137 @@ service cloud.firestore {
             'status',
             'createdAt'
           ])
+
           && request.resource.data.keys().hasOnly([
             'userId',
             'userName',
             'userSurname',
+            'userCode',
             'status',
             'createdAt'
           ])
+
           && request.resource.data.userId == userId
           && request.resource.data.status == 'pending'
           && request.resource.data.createdAt == request.time
-          && exists(userPath(userId))
-          && get(userPath(userId)).data.get('familyInvolved', '') == ''
-          && request.resource.data.userName
-              == get(userPath(userId)).data.userName
-          && request.resource.data.userSurname
-              == get(userPath(userId)).data.userSurname
-          && get(familyPath(familyId)).data.leaderID != userId;
 
-        // Accept a pending join request
-        allow update: if isLeader(familyId)
+          // User profile must exist.
+          && exists(
+            /databases/$(database)/documents/users/$(userId)
+          )
+
+          // User must not already belong to a household.
+          && get(
+            /databases/$(database)/documents/users/$(userId)
+          ).data.get('familyInvolved', '') == ''
+
+          // Name must match the user's actual profile.
+          && request.resource.data.userName == get(
+            /databases/$(database)/documents/users/$(userId)
+          ).data.userName
+
+          && request.resource.data.userSurname == get(
+            /databases/$(database)/documents/users/$(userId)
+          ).data.userSurname
+
+          // User Code is optional for older requests.
+          // If provided, it must match the user's profile.
+          && (
+            !request.resource.data.keys().hasAny(['userCode'])
+
+            || (
+              request.resource.data.userCode is string
+              && request.resource.data.userCode == get(
+                /databases/$(database)/documents/users/$(userId)
+              ).data.userCode
+            )
+          )
+
+          // A leader cannot request to join their own household.
+          && get(
+            /databases/$(database)/documents/families/$(familyId)
+          ).data.leaderID != userId;
+
+
+        // LIST JOIN REQUESTS
+        // Only the household leader can see all requests.
+
+        allow list: if request.auth != null
+          && get(
+            /databases/$(database)/documents/families/$(familyId)
+          ).data.leaderID == request.auth.uid;
+
+
+        // UPDATE JOIN REQUEST
+        // Only the leader can accept or reject pending requests.
+        //
+        // Reject:
+        //   pending -> rejected
+        //   No membership changes.
+        //
+        // Accept:
+        //   pending -> accepted
+        //   User, member record and household are updated together.
+
+        allow update: if request.auth != null
+
+          // Only the leader can decide.
+          && get(
+            /databases/$(database)/documents/families/$(familyId)
+          ).data.leaderID == request.auth.uid
+
+          // The request must belong to this user.
           && resource.data.userId == userId
-          && resource.data.status == 'pending'
-          && request.resource.data.status == 'accepted'
-          && request.resource.data.diff(resource.data)
-              .affectedKeys().hasOnly(['status'])
-          && userCanJoin(familyId, userId)
-          && familyCountIncreased(familyId, userId);
 
+          // Only pending requests can be processed.
+          && resource.data.status == 'pending'
+
+          // Only the status field can change.
+          && request.resource.data.diff(resource.data)
+               .affectedKeys().hasOnly(['status'])
+
+          && (
+
+            // CASE 1: REJECT REQUEST
+            (
+              request.resource.data.status == 'rejected'
+            )
+
+            ||
+
+            // CASE 2: ACCEPT REQUEST
+            (
+              request.resource.data.status == 'accepted'
+
+              // User must not already belong to a household.
+              && get(
+                /databases/$(database)/documents/users/$(userId)
+              ).data.familyInvolved == ''
+
+              // User must become linked to this household.
+              && getAfter(
+                /databases/$(database)/documents/users/$(userId)
+              ).data.familyInvolved == familyId
+
+              // Membership must not exist before approval.
+              && !exists(
+                /databases/$(database)/documents/families/$(familyId)/members/$(userId)
+              )
+
+              // Membership must be created with member role.
+              && getAfter(
+                /databases/$(database)/documents/families/$(familyId)/members/$(userId)
+              ).data.role == 'member'
+
+              // Household must identify the approved user.
+              && getAfter(
+                /databases/$(database)/documents/families/$(familyId)
+              ).data.lastApprovedUserId == userId
+            )
+          );
+
+
+        // Requests cannot be deleted.
         allow delete: if false;
       }
     }
