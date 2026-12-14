@@ -286,7 +286,7 @@ class _AuthScreenState extends State<AuthScreen> {
 
         final user = credential.user;
         if (user == null) {
-          throw StateError('Kullanıcı hesabı oluşturulamadı.');
+          throw StateError('Unable to create the user account.');
         }
 
         await UserCodeService.createUserProfile(
@@ -325,201 +325,278 @@ class _AuthScreenState extends State<AuthScreen> {
   String _authErrorMessage(FirebaseAuthException error) {
     switch (error.code) {
       case 'email-already-in-use':
-        return 'Bu e-posta adresiyle zaten bir hesap var.';
+        return 'An account with this email address already exists.';
       case 'invalid-email':
-        return 'Geçerli bir e-posta adresi girin.';
+        return 'Please enter a valid email address.';
       case 'weak-password':
-        return 'Şifre en az 6 karakter olmalıdır.';
+        return 'Password must be at least 6 characters long.';
       case 'invalid-credential':
       case 'user-not-found':
       case 'wrong-password':
-        return 'E-posta veya şifre hatalı.';
+        return 'Incorrect email or password.';
       case 'network-request-failed':
-        return 'Bağlantı kurulamadı. İnternet bağlantınızı kontrol edin.';
+        return 'Unable to connect. Please check your internet connection.';
       case 'operation-not-allowed':
-        return 'E-posta/şifre girişi Firebase Console’da etkin değil.';
+        return 'Email/password sign-in is not enabled in Firebase Console.';
       default:
-        return 'İşlem tamamlanamadı (${error.code}). Lütfen tekrar deneyin.';
+        return 'The operation could not be completed (${error.code}). Please try again.';
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final title = _isCreatingAccount ? 'Hesap oluştur' : 'Giriş yap';
+    const deepGreen = Color(0xFF187A62);
+    const darkText = Color(0xFF193C36);
+    const paleMint = Color(0xFFEAF7F1);
+    const mutedText = Color(0xFF64827B);
+    final title = _isCreatingAccount ? 'Create Account' : 'Log In';
+
+    InputDecoration fieldDecoration(String label, IconData icon, {Widget? suffix}) {
+      return InputDecoration(
+        labelText: label,
+        labelStyle: const TextStyle(color: mutedText),
+        prefixIcon: Icon(icon, color: deepGreen, size: 21),
+        suffixIcon: suffix,
+        filled: true,
+        fillColor: const Color(0xFFF7FBF9),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 17),
+        border: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: Color(0xFFD1E7DD)),
+        ),
+        enabledBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: Color(0xFFD1E7DD)),
+        ),
+        focusedBorder: OutlineInputBorder(
+          borderRadius: BorderRadius.circular(15),
+          borderSide: const BorderSide(color: deepGreen, width: 1.7),
+        ),
+      );
+    }
+
     return Scaffold(
-      appBar: AppBar(
-        title: SizedBox(
-          height: kToolbarHeight,
-          child: Align(
-            alignment: Alignment.bottomCenter,
-            child: Text(
-              'ShelfControl',
-              style: const TextStyle(
-                fontSize: 40, 
-                fontWeight: FontWeight.bold
-              ),
-            ),
+      backgroundColor: paleMint,
+      body: Container(
+        width: double.infinity,
+        decoration: const BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topLeft,
+            end: Alignment.bottomRight,
+            colors: [Color(0xFFBCEDDF), Color(0xFF81CCBF), Color(0xFFE4F6EF)],
+            stops: [0, 0.52, 1],
           ),
         ),
-        centerTitle: true,
-      ),
-      body: Center(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.all(24),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 420),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.headlineMedium,
-                    textAlign: TextAlign.center,
-                  ),
-                  const SizedBox(height: 24),
-                  if (_isCreatingAccount) ...[
-                    TextFormField(
-                      controller: _nameController,
-                      autofillHints: const [AutofillHints.givenName],
-                      decoration: const InputDecoration(
-                        labelText: 'Ad',
-                        border: OutlineInputBorder(),
+        child: SafeArea(
+          child: Center(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 24),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 430),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    const SizedBox(height: 12),
+                    Center(
+                      child: Container(
+                        padding: const EdgeInsets.all(15),
+                        decoration: BoxDecoration(
+                          color: Colors.white.withOpacity(0.88),
+                          borderRadius: BorderRadius.circular(22),
+                        ),
+                        child: const Icon(Icons.inventory_2_rounded,
+                            color: deepGreen, size: 34),
                       ),
-                      validator: (value) {
-                        if ((value?.trim() ?? '').isEmpty) {
-                          return 'Adınızı girin.';
-                        }
-                        return null;
-                      },
                     ),
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _surnameController,
-                      autofillHints: const [AutofillHints.familyName],
-                      decoration: const InputDecoration(
-                        labelText: 'Soyad',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if ((value?.trim() ?? '').isEmpty) {
-                          return 'Soyadınızı girin.';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _emailController,
-                    keyboardType: TextInputType.emailAddress,
-                    autofillHints: const [AutofillHints.email],
-                    decoration: const InputDecoration(
-                      labelText: 'E-posta',
-                      border: OutlineInputBorder(),
-                    ),
-                    validator: (value) {
-                      final email = value?.trim() ?? '';
-                      if (email.isEmpty || !email.contains('@')) {
-                        return 'Geçerli bir e-posta adresi girin.';
-                      }
-                      return null;
-                    },
-                  ),
-                  const SizedBox(height: 16),
-                  TextFormField(
-                    controller: _passwordController,
-                    obscureText: !_isPasswordVisible,
-                    autofillHints: const [AutofillHints.password],
-                    decoration: InputDecoration(
-                    labelText: 'Şifre',
-                    border: const OutlineInputBorder(),
-                    suffixIcon: IconButton(
-                      icon: Icon(
-                        _isPasswordVisible
-                            ? Icons.visibility
-                            : Icons.visibility_off,
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _isPasswordVisible = !_isPasswordVisible;
-                        });
-                      },
-                    ),
-                  ),
-            
-                    validator: (value) {
-                      if ((value ?? '').length < 6) {
-                        return 'Şifre en az 6 karakter olmalıdır.';
-                      }
-                      return null;
-                    },
-                  ),
-                  if (_isCreatingAccount) ...[
-                    const SizedBox(height: 16),
-                    TextFormField(
-                      controller: _confirmPasswordController,
-                      obscureText: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Şifre tekrar',
-                        border: OutlineInputBorder(),
-                      ),
-                      validator: (value) {
-                        if (value != _passwordController.text) {
-                          return 'Şifreler eşleşmiyor.';
-                        }
-                        return null;
-                      },
-                    ),
-                  ],
-
-                  if (!_isCreatingAccount)
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: TextButton(
-                      onPressed: _isSubmitting ? null : _resetPassword,
-                      child: const Text('Forgot Password?'),
-                    ),
-                  ),
-
-                  if (_errorMessage != null) ...[
-                    const SizedBox(height: 16),
-                    Text(
-                      _errorMessage!,
-                      style: TextStyle(
-                        color: Theme.of(context).colorScheme.error,
-                      ),
+                    const SizedBox(height: 15),
+                    const Text(
+                      'Shelf Control',
                       textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 32,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -1.1,
+                        color: darkText,
+                      ),
                     ),
+                    const SizedBox(height: 5),
+                    const Text(
+                      'Your home, organized.',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(color: Color(0xFF37695F), fontSize: 14),
+                    ),
+                    const SizedBox(height: 30),
+                    Container(
+                      padding: const EdgeInsets.fromLTRB(23, 27, 23, 22),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(0.96),
+                        borderRadius: BorderRadius.circular(27),
+                        boxShadow: const [
+                          BoxShadow(
+                            color: Color(0x1C176A57),
+                            blurRadius: 26,
+                            offset: Offset(0, 12),
+                          ),
+                        ],
+                      ),
+                      child: Form(
+                        key: _formKey,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Text(
+                              title,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(
+                                fontSize: 26,
+                                color: darkText,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
+                            const SizedBox(height: 5),
+                            Text(
+                              _isCreatingAccount
+                                  ? 'Let’s get your home organized.'
+                                  : 'Welcome back!',
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: mutedText, fontSize: 14),
+                            ),
+                            const SizedBox(height: 26),
+                            if (_isCreatingAccount) ...[
+                              TextFormField(
+                                controller: _nameController,
+                                autofillHints: const [AutofillHints.givenName],
+                                decoration: fieldDecoration('First Name', Icons.person_outline_rounded),
+                                validator: (value) => (value?.trim() ?? '').isEmpty
+                                    ? 'Please enter your first name.' : null,
+                              ),
+                              const SizedBox(height: 14),
+                              TextFormField(
+                                controller: _surnameController,
+                                autofillHints: const [AutofillHints.familyName],
+                                decoration: fieldDecoration('Last Name', Icons.person_outline_rounded),
+                                validator: (value) => (value?.trim() ?? '').isEmpty
+                                    ? 'Please enter your last name.' : null,
+                              ),
+                              const SizedBox(height: 14),
+                            ],
+                            TextFormField(
+                              controller: _emailController,
+                              keyboardType: TextInputType.emailAddress,
+                              autofillHints: const [AutofillHints.email],
+                              decoration: fieldDecoration('Email', Icons.mail_outline_rounded),
+                              validator: (value) {
+                                final email = value?.trim() ?? '';
+                                return email.isEmpty || !email.contains('@')
+                                    ? 'Please enter a valid email address.' : null;
+                              },
+                            ),
+                            const SizedBox(height: 14),
+                            TextFormField(
+                              controller: _passwordController,
+                              obscureText: !_isPasswordVisible,
+                              autofillHints: const [AutofillHints.password],
+                              decoration: fieldDecoration(
+                                'Password', Icons.lock_outline_rounded,
+                                suffix: IconButton(
+                                  icon: Icon(_isPasswordVisible
+                                      ? Icons.visibility_rounded
+                                      : Icons.visibility_off_rounded,
+                                      color: mutedText),
+                                  onPressed: () => setState(
+                                    () => _isPasswordVisible = !_isPasswordVisible,
+                                  ),
+                                ),
+                              ),
+                              validator: (value) => (value ?? '').length < 6
+                                  ? 'Password must be at least 6 characters long.' : null,
+                            ),
+                            if (_isCreatingAccount) ...[
+                              const SizedBox(height: 14),
+                              TextFormField(
+                                controller: _confirmPasswordController,
+                                obscureText: !_isConfirmPasswordVisible,
+                                decoration: fieldDecoration(
+                                  'Confirm Password',
+                                  Icons.lock_outline_rounded,
+                                  suffix: IconButton(
+                                    icon: Icon(
+                                      _isConfirmPasswordVisible
+                                          ? Icons.visibility_rounded
+                                          : Icons.visibility_off_rounded,
+                                      color: mutedText,
+                                    ),
+                                    onPressed: () => setState(() {
+                                      _isConfirmPasswordVisible = !_isConfirmPasswordVisible;
+                                    }),
+                                  ),
+                                ),
+                                validator: (value) => value != _passwordController.text
+                                    ? 'Passwords do not match.' : null,
+                              ),
+                            ] else ...[
+                              Align(
+                                alignment: Alignment.centerRight,
+                                child: TextButton(
+                                  onPressed: _isSubmitting ? null : _resetPassword,
+                                  child: const Text('Forgot Password?',
+                                      style: TextStyle(color: deepGreen, fontWeight: FontWeight.w600)),
+                                ),
+                              ),
+                            ],
+                            if (_errorMessage != null) ...[
+                              const SizedBox(height: 8),
+                              Text(_errorMessage!,
+                                  textAlign: TextAlign.center,
+                                  style: const TextStyle(color: Color(0xFFBC4141))),
+                            ],
+                            const SizedBox(height: 18),
+                            SizedBox(
+                              height: 51,
+                              child: FilledButton(
+                                onPressed: _isSubmitting ? null : _submit,
+                                style: FilledButton.styleFrom(
+                                  backgroundColor: deepGreen,
+                                  foregroundColor: Colors.white,
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                child: _isSubmitting
+                                    ? const SizedBox(
+                                        width: 22, height: 22,
+                                        child: CircularProgressIndicator(
+                                          strokeWidth: 2, color: Colors.white,
+                                        ),
+                                      )
+                                    : Text(title, style: const TextStyle(
+                                        fontSize: 16, fontWeight: FontWeight.bold)),
+                              ),
+                            ),
+                            const SizedBox(height: 13),
+                            TextButton(
+                              onPressed: _isSubmitting ? null : () {
+                                setState(() {
+                                  _isCreatingAccount = !_isCreatingAccount;
+                                  _errorMessage = null;
+                                });
+                              },
+                              child: Text(
+                                _isCreatingAccount
+                                    ? 'Already have an account? Log In'
+                                    : "Don't have an account? Create Account",
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(color: deepGreen,
+                                    fontWeight: FontWeight.w600),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 18),
                   ],
-                  const SizedBox(height: 20),
-                  FilledButton(
-                    onPressed: _isSubmitting ? null : _submit,
-                    child: _isSubmitting
-                        ? const SizedBox(
-                            width: 20,
-                            height: 20,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : Text(title),
-                  ),
-                  TextButton(
-                    onPressed: _isSubmitting
-                        ? null
-                        : () {
-                            setState(() {
-                              _isCreatingAccount = !_isCreatingAccount;
-                              _errorMessage = null;
-                            });
-                          },
-                    child: Text(
-                      _isCreatingAccount
-                          ? 'Zaten hesabın var mı? Giriş yap'
-                          : 'Hesabın yok mu? Hesap oluştur',
-                    ),
-                  ),
-                ],
+                ),
               ),
             ),
           ),
@@ -539,7 +616,7 @@ class _AuthErrorScreen extends StatelessWidget {
         child: Padding(
           padding: EdgeInsets.all(24),
           child: Text(
-            'Oturum bilgisi alınamadı. Uygulamayı yeniden başlatıp tekrar deneyin.',
+            'Unable to load your session. Please restart the app and try again.',
             textAlign: TextAlign.center,
           ),
         ),

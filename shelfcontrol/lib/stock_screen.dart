@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'add_product.dart';
 
 class StockScreen extends StatelessWidget {
   const StockScreen({super.key});
@@ -231,10 +232,20 @@ class StockScreen extends StatelessWidget {
               width: double.infinity,
               height: 55,
               child: ElevatedButton.icon(
-                onPressed: () {
-                  // Ürün ekleme sayfasına git veya dialog aç
-                  print('Add Product tıklandı');
-                },
+                onPressed: () async {
+             final product = await showDialog<Map<String, dynamic>>(
+              context: context,
+              builder: (context) => const AddProduct(),
+             );
+
+          if (product != null && context.mounted) {
+           ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+            content: Text('Product details entered successfully!'),
+         ),
+        );
+     }
+   },
                 icon: const Icon(Icons.add_circle, color: Colors.white, size: 20),
                 label: const Text(
                   'Add Product',
