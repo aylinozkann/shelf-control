@@ -13,6 +13,59 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
+    function isValidProductFields(data) {
+      return data.keys().hasAll([
+          'name',
+          'category',
+          'quantity',
+          'unit',
+          'minimumStock',
+          'addedBy',
+          'addedAt'
+        ])
+        && data.keys().hasOnly([
+          'name',
+          'category',
+          'quantity',
+          'unit',
+          'minimumStock',
+          'addedBy',
+          'addedAt'
+        ])
+        && data.name is string
+        && data.name.size() > 0
+        && data.name.size() <= 50
+        && data.category is string
+        && data.category in [
+          'Dairy',
+          'Meat',
+          'Fruits',
+          'Vegetables',
+          'Grains',
+          'Beverages',
+          'Snacks',
+          'Other'
+        ]
+        && data.quantity is number
+        && data.quantity >= 0
+        && data.unit is string
+        && data.unit in ['pcs', 'kg', 'g', 'L', 'mL']
+        && data.minimumStock is number
+        && data.minimumStock >= 0;
+    }
+
+    function isValidProductCreate(data) {
+      return isValidProductFields(data)
+        && data.addedBy == request.auth.uid
+        && data.addedAt == request.time;
+    }
+
+    function isValidProductUpdate(newData, oldData) {
+      return isValidProductFields(newData)
+        && newData.addedBy == oldData.addedBy
+        && newData.addedAt == oldData.addedAt;
+    }
+
 
     // =====================================================
     // USER PROFILES
@@ -131,6 +184,28 @@ service cloud.firestore {
       // User profiles cannot be deleted.
 
       allow delete: if false;
+
+
+      // ===================================================
+      // USER PRODUCTS
+      // Collection: users/{userId}/products/{productId}
+      // ===================================================
+
+      match /products/{productId} {
+        allow read: if request.auth != null
+          && request.auth.uid == userId;
+
+        allow create: if request.auth != null
+          && request.auth.uid == userId
+          && isValidProductCreate(request.resource.data);
+
+        allow update: if request.auth != null
+          && request.auth.uid == userId
+          && isValidProductUpdate(request.resource.data, resource.data);
+
+        allow delete: if request.auth != null
+          && request.auth.uid == userId;
+      }
     }
 
 
@@ -634,6 +709,36 @@ allow delete: if false;
 
         // Requests cannot be deleted.
         allow delete: if false;
+      }
+
+
+      // ===================================================
+      // HOUSEHOLD PRODUCTS
+      // Collection: families/{familyId}/products/{productId}
+      // ===================================================
+
+      match /products/{productId} {
+        allow read: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+          );
+
+        allow create: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+          )
+          && isValidProductCreate(request.resource.data);
+
+        allow update: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+          )
+          && isValidProductUpdate(request.resource.data, resource.data);
+
+        allow delete: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+          );
       }
     }
   }

@@ -1,4 +1,6 @@
 
+import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -17,6 +19,8 @@ class _AddProductState extends State<AddProduct> {
 
   String category = 'Other';
   String unit = 'pcs';
+  bool isSaving = false;
+  String? errorText;
 
   final categories = [
     'Dairy',
@@ -61,22 +65,78 @@ class _AddProductState extends State<AddProduct> {
     return null;
   }
 
-  void addProduct() {
+  Future<void> addProduct() async {
     if (!formKey.currentState!.validate()) return;
 
-    final product = {
-      'name': nameController.text.trim(),
-      'category': category,
-      'quantity': double.parse(
-        quantityController.text.replaceAll(',', '.'),
-      ),
-      'unit': unit,
-      'minimumStock': double.parse(
-        minimumController.text.replaceAll(',', '.'),
-      ),
-    };
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      setState(() => errorText = 'Please log in first.');
+      return;
+    }
 
-    Navigator.pop(context, product);
+    setState(() {
+      isSaving = true;
+      errorText = null;
+    });
+
+    try {
+      final product = <String, dynamic>{
+        'name': nameController.text.trim(),
+        'category': category,
+        'quantity': double.parse(
+          quantityController.text.trim().replaceAll(',', '.'),
+        ),
+        'unit': unit,
+        'minimumStock': double.parse(
+          minimumController.text.trim().replaceAll(',', '.'),
+        ),
+        'addedBy': user.uid,
+        'addedAt': FieldValue.serverTimestamp(),
+      };
+
+      final db = FirebaseFirestore.instance;
+      final userDoc = await db.collection('users').doc(user.uid).get();
+      final familyId =
+          (userDoc.data()?['familyInvolved'] as String? ?? '').trim();
+
+      final batch = db.batch();
+      final userProductRef = db
+          .collection('users')
+          .doc(user.uid)
+          .collection('products')
+          .doc();
+
+      batch.set(userProductRef, product);
+
+      if (familyId.isNotEmpty) {
+        final familyProductRef = db
+            .collection('families')
+            .doc(familyId)
+            .collection('products')
+            .doc(userProductRef.id);
+        batch.set(familyProductRef, product);
+      }
+
+      await batch.commit();
+
+      if (!mounted) return;
+      Navigator.pop(context, {
+        'id': userProductRef.id,
+        ...product,
+      });
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        setState(() => errorText = e.message ?? e.code);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => errorText = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => isSaving = false);
+      }
+    }
   }
 
   InputDecoration inputStyle(String label, IconData icon) {
@@ -140,7 +200,7 @@ class _AddProductState extends State<AddProduct> {
                       ),
                     ),
                     IconButton(
-                      onPressed: () => Navigator.pop(context),
+                      onPressed: isSaving ? null : () => Navigator.pop(context),
                       icon: const Icon(Icons.close),
                     ),
                   ],
@@ -224,12 +284,12 @@ class _AddProductState extends State<AddProduct> {
                           Icons.scale_outlined,
                         ),
                         items: const [
-                       DropdownMenuItem(value: 'pcs', child: Text('pcs')),
-                       DropdownMenuItem(value: 'kg', child: Text('kg')),
-                       DropdownMenuItem(value: 'g', child: Text('g')),
-                       DropdownMenuItem(value: 'L', child: Text('L')),
-                       DropdownMenuItem(value: 'mL', child: Text('mL')),
-],
+                          DropdownMenuItem(value: 'pcs', child: Text('pcs')),
+                          DropdownMenuItem(value: 'kg', child: Text('kg')),
+                          DropdownMenuItem(value: 'g', child: Text('g')),
+                          DropdownMenuItem(value: 'L', child: Text('L')),
+                          DropdownMenuItem(value: 'mL', child: Text('mL')),
+                        ],
                         onChanged: (value) {
                           setState(() {
                             unit = value ?? 'pcs';
@@ -270,16 +330,34 @@ class _AddProductState extends State<AddProduct> {
                   ),
                 ),
 
+                if (errorText != null) ...[
+                  const SizedBox(height: 14),
+                  Text(
+                    errorText!,
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(color: Colors.red, fontSize: 13),
+                  ),
+                ],
+
                 const SizedBox(height: 26),
 
                 SizedBox(
                   height: 50,
                   child: ElevatedButton.icon(
-                    onPressed: addProduct,
-                    icon: const Icon(Icons.add_circle_outline),
-                    label: const Text(
-                      'Add Product',
-                      style: TextStyle(
+                    onPressed: isSaving ? null : addProduct,
+                    icon: isSaving
+                        ? const SizedBox(
+                            width: 18,
+                            height: 18,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 2,
+                              color: Colors.white,
+                            ),
+                          )
+                        : const Icon(Icons.add_circle_outline),
+                    label: Text(
+                      isSaving ? 'Adding...' : 'Add Product',
+                      style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
@@ -298,7 +376,7 @@ class _AddProductState extends State<AddProduct> {
                 const SizedBox(height: 8),
 
                 TextButton(
-                  onPressed: () => Navigator.pop(context),
+                  onPressed: isSaving ? null : () => Navigator.pop(context),
                   child: const Text(
                     'Cancel',
                     style: TextStyle(color: Color(0xFF64827B)),
