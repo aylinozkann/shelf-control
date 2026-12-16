@@ -206,6 +206,28 @@ service cloud.firestore {
         allow delete: if request.auth != null
           && request.auth.uid == userId;
       }
+
+
+      // ===================================================
+      // USER SHOPPING LIST
+      // Collection: users/{userId}/shoppingList/{productId}
+      // ===================================================
+
+      match /shoppingList/{productId} {
+        allow read: if request.auth != null
+          && request.auth.uid == userId;
+
+        allow create: if request.auth != null
+          && request.auth.uid == userId
+          && isValidProductCreate(request.resource.data);
+
+        allow update: if request.auth != null
+          && request.auth.uid == userId
+          && isValidProductUpdate(request.resource.data, resource.data);
+
+        allow delete: if request.auth != null
+          && request.auth.uid == userId;
+      }
     }
 
 
@@ -718,6 +740,36 @@ allow delete: if false;
       // ===================================================
 
       match /products/{productId} {
+        allow read: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+          );
+
+        allow create: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+          )
+          && isValidProductCreate(request.resource.data);
+
+        allow update: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+          )
+          && isValidProductUpdate(request.resource.data, resource.data);
+
+        allow delete: if request.auth != null
+          && exists(
+            /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+          );
+      }
+
+
+      // ===================================================
+      // HOUSEHOLD SHOPPING LIST
+      // Collection: families/{familyId}/shoppingList/{productId}
+      // ===================================================
+
+      match /shoppingList/{productId} {
         allow read: if request.auth != null
           && exists(
             /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)

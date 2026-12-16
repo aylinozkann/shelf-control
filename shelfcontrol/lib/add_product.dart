@@ -1,11 +1,29 @@
-
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 class AddProduct extends StatefulWidget {
-  const AddProduct({super.key});
+  const AddProduct({
+    super.key,
+    this.collectionName = 'products',
+    this.accentColor = const Color(0xFF237C60),
+    this.lightAccentColor = const Color(0xFFEAF7F1),
+    this.addTitle = 'Add Product',
+    this.addButtonLabel = 'Add Product',
+    this.productId,
+    this.existingProduct,
+  });
+
+  final String collectionName;
+  final Color accentColor;
+  final Color lightAccentColor;
+  final String addTitle;
+  final String addButtonLabel;
+  final String? productId;
+  final Map<String, dynamic>? existingProduct;
+
+  bool get isEditing => productId != null && existingProduct != null;
 
   @override
   State<AddProduct> createState() => _AddProductState();
@@ -22,7 +40,7 @@ class _AddProductState extends State<AddProduct> {
   bool isSaving = false;
   String? errorText;
 
-  final categories = [
+  static const categories = [
     'Dairy',
     'Meat',
     'Fruits',
@@ -33,9 +51,45 @@ class _AddProductState extends State<AddProduct> {
     'Other',
   ];
 
-  static const green = Color(0xFF237C60);
+  static const units = ['pcs', 'kg', 'g', 'L', 'mL'];
+
   static const darkText = Color(0xFF152D28);
-  static const lightMint = Color(0xFFEAF7F1);
+
+  @override
+  void initState() {
+    super.initState();
+    final existing = widget.existingProduct;
+    if (existing != null) {
+      nameController.text = (existing['name'] as String? ?? '').trim();
+
+      final existingCategory = existing['category'] as String?;
+      if (existingCategory != null && categories.contains(existingCategory)) {
+        category = existingCategory;
+      }
+
+      final existingUnit = existing['unit'] as String?;
+      if (existingUnit != null && units.contains(existingUnit)) {
+        unit = existingUnit;
+      }
+
+      final existingQty = existing['quantity'];
+      if (existingQty is num) {
+        quantityController.text = _formatNumber(existingQty);
+      }
+
+      final existingMin = existing['minimumStock'];
+      if (existingMin is num) {
+        minimumController.text = _formatNumber(existingMin);
+      }
+    }
+  }
+
+  String _formatNumber(num value) {
+    if (value == value.roundToDouble()) {
+      return value.toInt().toString();
+    }
+    return value.toString();
+  }
 
   @override
   void dispose() {
@@ -80,7 +134,7 @@ class _AddProductState extends State<AddProduct> {
     });
 
     try {
-      final product = <String, dynamic>{
+      final editableFields = <String, dynamic>{
         'name': nameController.text.trim(),
         'category': category,
         'quantity': double.parse(
@@ -90,8 +144,6 @@ class _AddProductState extends State<AddProduct> {
         'minimumStock': double.parse(
           minimumController.text.trim().replaceAll(',', '.'),
         ),
-        'addedBy': user.uid,
-        'addedAt': FieldValue.serverTimestamp(),
       };
 
       final db = FirebaseFirestore.instance;
@@ -100,30 +152,78 @@ class _AddProductState extends State<AddProduct> {
           (userDoc.data()?['familyInvolved'] as String? ?? '').trim();
 
       final batch = db.batch();
-      final userProductRef = db
-          .collection('users')
-          .doc(user.uid)
-          .collection('products')
-          .doc();
 
-      batch.set(userProductRef, product);
+      if (widget.isEditing) {
+        final productId = widget.productId!;
+        final userProductRef = db
+            .collection('users')
+            .doc(user.uid)
+            .collection(widget.collectionName)
+            .doc(productId);
 
-      if (familyId.isNotEmpty) {
-        final familyProductRef = db
-            .collection('families')
-            .doc(familyId)
-            .collection('products')
-            .doc(userProductRef.id);
-        batch.set(familyProductRef, product);
+        final userProductSnap = await userProductRef.get();
+        bool hasWrite = false;
+        if (userProductSnap.exists) {
+          batch.update(userProductRef, editableFields);
+          hasWrite = true;
+        }
+
+        if (familyId.isNotEmpty) {
+          final familyProductRef = db
+              .collection('families')
+              .doc(familyId)
+              .collection(widget.collectionName)
+              .doc(productId);
+          final familyProductSnap = await familyProductRef.get();
+          if (familyProductSnap.exists) {
+            batch.update(familyProductRef, editableFields);
+            hasWrite = true;
+          }
+        }
+
+        if (!hasWrite) {
+          throw StateError('Product record could not be found.');
+        }
+
+        await batch.commit();
+
+        if (!mounted) return;
+        Navigator.pop(context, {
+          'id': productId,
+          ...editableFields,
+        });
+      } else {
+        final product = <String, dynamic>{
+          ...editableFields,
+          'addedBy': user.uid,
+          'addedAt': FieldValue.serverTimestamp(),
+        };
+
+        final userProductRef = db
+            .collection('users')
+            .doc(user.uid)
+            .collection(widget.collectionName)
+            .doc();
+
+        batch.set(userProductRef, product);
+
+        if (familyId.isNotEmpty) {
+          final familyProductRef = db
+              .collection('families')
+              .doc(familyId)
+              .collection(widget.collectionName)
+              .doc(userProductRef.id);
+          batch.set(familyProductRef, product);
+        }
+
+        await batch.commit();
+
+        if (!mounted) return;
+        Navigator.pop(context, {
+          'id': userProductRef.id,
+          ...product,
+        });
       }
-
-      await batch.commit();
-
-      if (!mounted) return;
-      Navigator.pop(context, {
-        'id': userProductRef.id,
-        ...product,
-      });
     } on FirebaseException catch (e) {
       if (mounted) {
         setState(() => errorText = e.message ?? e.code);
@@ -140,10 +240,11 @@ class _AddProductState extends State<AddProduct> {
   }
 
   InputDecoration inputStyle(String label, IconData icon) {
+    final accent = widget.accentColor;
     return InputDecoration(
       labelText: label,
       labelStyle: const TextStyle(color: Color(0xFF64827B)),
-      prefixIcon: Icon(icon, color: green),
+      prefixIcon: Icon(icon, color: accent),
       filled: true,
       fillColor: const Color(0xFFF7FBF9),
       border: OutlineInputBorder(
@@ -152,13 +253,23 @@ class _AddProductState extends State<AddProduct> {
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: green, width: 1.5),
+        borderSide: BorderSide(color: accent, width: 1.5),
       ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final accent = widget.accentColor;
+    final lightAccent = widget.lightAccentColor;
+    final isEditing = widget.isEditing;
+    final titleText = isEditing ? 'Edit Product' : widget.addTitle;
+    final subtitleText = isEditing
+        ? 'Update the details of this product.'
+        : 'Enter the details of your new product.';
+    final actionLabel = isEditing ? 'Edit' : widget.addButtonLabel;
+    final savingLabel = isEditing ? 'Saving...' : 'Adding...';
+
     return Dialog(
       backgroundColor: Colors.white,
       insetPadding: const EdgeInsets.all(16),
@@ -180,19 +291,19 @@ class _AddProductState extends State<AddProduct> {
                     Container(
                       padding: const EdgeInsets.all(10),
                       decoration: BoxDecoration(
-                        color: lightMint,
+                        color: lightAccent,
                         borderRadius: BorderRadius.circular(12),
                       ),
-                      child: const Icon(
-                        Icons.add_box_rounded,
-                        color: green,
+                      child: Icon(
+                        isEditing ? Icons.edit_rounded : Icons.add_box_rounded,
+                        color: accent,
                       ),
                     ),
                     const SizedBox(width: 12),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Add Product',
-                        style: TextStyle(
+                        titleText,
+                        style: const TextStyle(
                           fontSize: 23,
                           fontWeight: FontWeight.bold,
                           color: darkText,
@@ -207,9 +318,9 @@ class _AddProductState extends State<AddProduct> {
                 ),
 
                 const SizedBox(height: 8),
-                const Text(
-                  'Enter the details of your new product.',
-                  style: TextStyle(
+                Text(
+                  subtitleText,
+                  style: const TextStyle(
                     color: Color(0xFF75837C),
                     fontSize: 13,
                   ),
@@ -283,13 +394,12 @@ class _AddProductState extends State<AddProduct> {
                           'Unit',
                           Icons.scale_outlined,
                         ),
-                        items: const [
-                          DropdownMenuItem(value: 'pcs', child: Text('pcs')),
-                          DropdownMenuItem(value: 'kg', child: Text('kg')),
-                          DropdownMenuItem(value: 'g', child: Text('g')),
-                          DropdownMenuItem(value: 'L', child: Text('L')),
-                          DropdownMenuItem(value: 'mL', child: Text('mL')),
-                        ],
+                        items: units.map((item) {
+                          return DropdownMenuItem(
+                            value: item,
+                            child: Text(item),
+                          );
+                        }).toList(),
                         onChanged: (value) {
                           setState(() {
                             unit = value ?? 'pcs';
@@ -354,16 +464,20 @@ class _AddProductState extends State<AddProduct> {
                               color: Colors.white,
                             ),
                           )
-                        : const Icon(Icons.add_circle_outline),
+                        : Icon(
+                            isEditing
+                                ? Icons.edit_outlined
+                                : Icons.add_circle_outline,
+                          ),
                     label: Text(
-                      isSaving ? 'Adding...' : 'Add Product',
+                      isSaving ? savingLabel : actionLabel,
                       style: const TextStyle(
                         fontWeight: FontWeight.bold,
                         fontSize: 16,
                       ),
                     ),
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: green,
+                      backgroundColor: accent,
                       foregroundColor: Colors.white,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),
