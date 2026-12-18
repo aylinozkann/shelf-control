@@ -27,15 +27,22 @@ class MyApp extends StatelessWidget {
   }
 }
 
-class AuthGate extends StatelessWidget {
+class AuthGate extends StatefulWidget {
   const AuthGate({super.key, required this.auth});
 
   final FirebaseAuth auth;
 
   @override
+  State<AuthGate> createState() => _AuthGateState();
+}
+
+class _AuthGateState extends State<AuthGate> {
+  bool isRegistering = false;
+
+  @override
   Widget build(BuildContext context) {
     return StreamBuilder<User?>(
-      stream: auth.authStateChanges(),
+      stream: widget.auth.authStateChanges(),
       builder: (context, authSnapshot) {
         if (authSnapshot.hasError) {
           return const _AuthErrorScreen();
@@ -47,7 +54,14 @@ class AuthGate extends StatelessWidget {
         }
         final user = authSnapshot.data;
         if (user == null) {
-          return AuthScreen(auth: auth);
+          return AuthScreen(
+            auth: widget.auth,
+            onRegistering: (value) {
+          setState(() {
+             isRegistering = value;
+          });
+         },
+        );
         }
 
         // Authentication alone is not enough. Wait until the Firestore
@@ -71,8 +85,14 @@ class AuthGate extends StatelessWidget {
               );
             }
             if (!profileSnapshot.data!.exists) {
-              return _CompleteProfileScreen(user: user);
-            }
+        if (isRegistering) {
+          return const Scaffold(
+         body: Center(child: CircularProgressIndicator()),
+         );
+          }
+
+  return _CompleteProfileScreen(user: user);
+}
             return HomeScreen();
           },
         );
@@ -189,9 +209,14 @@ class _CompleteProfileScreenState extends State<_CompleteProfileScreen> {
 }
 
 class AuthScreen extends StatefulWidget {
-  const AuthScreen({super.key, required this.auth});
+  const AuthScreen({
+    super.key,
+    required this.auth,
+    required this.onRegistering,
+  });
 
   final FirebaseAuth auth;
+  final ValueChanged<bool> onRegistering;
 
   @override
   State<AuthScreen> createState() => _AuthScreenState();
@@ -272,14 +297,17 @@ class _AuthScreenState extends State<AuthScreen> {
       _isSubmitting = true;
       _errorMessage = null;
     });
-
+    final isRegister = _isCreatingAccount;
+    final onRegistering = widget.onRegistering;
     try {
       final email = _emailController.text.trim();
       final name = _isCreatingAccount ? _nameController.text.trim() : '';
       final surname = _isCreatingAccount ? _surnameController.text.trim() : '';
       final password = _passwordController.text;
-      if (_isCreatingAccount) {
-        final credential = await widget.auth.createUserWithEmailAndPassword(
+      if (isRegister) {
+       onRegistering(true);
+
+       final credential = await widget.auth.createUserWithEmailAndPassword(
           email: email,
           password: password,
         );
@@ -316,11 +344,15 @@ class _AuthScreenState extends State<AuthScreen> {
         setState(() => _errorMessage = error.toString());
       }
     } finally {
-      if (mounted) {
-        setState(() => _isSubmitting = false);
+     if (isRegister) {
+    onRegistering(false);
       }
+
+      if (mounted) {
+    setState(() => _isSubmitting = false);
+     }
     }
-  }
+   }
 
   String _authErrorMessage(FirebaseAuthException error) {
     switch (error.code) {

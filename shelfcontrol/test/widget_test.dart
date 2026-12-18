@@ -5,23 +5,39 @@ import 'package:shelfcontrol/main.dart';
 
 class _UnusedFirebaseAuth implements FirebaseAuth {
   @override
-  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+  dynamic noSuchMethod(Invocation invocation) =>
+      super.noSuchMethod(invocation);
 }
 
 void main() {
-  testWidgets('login screen can switch to account creation', (tester) async {
+  testWidgets('Login and register screen test', (tester) async {
     await tester.pumpWidget(
-      MaterialApp(home: AuthScreen(auth: _UnusedFirebaseAuth())),
+      MaterialApp(
+        home: AuthScreen(
+          auth: _UnusedFirebaseAuth(),
+          onRegistering: (value) {},
+        ),
+      ),
     );
 
-    expect(find.text('Giriş yap'), findsNWidgets(2));
-    expect(find.text('E-posta'), findsOneWidget);
-    expect(find.text('Şifre'), findsOneWidget);
+    expect(find.text('Log In'), findsNWidgets(2));
+    expect(find.text('Email'), findsOneWidget);
+    expect(find.text('Password'), findsOneWidget);
 
-    await tester.tap(find.text('Hesabın yok mu? Hesap oluştur'));
-    await tester.pump();
+    final registerButton =
+        find.text("Don't have an account? Create Account");
 
-    expect(find.text('Hesap oluştur'), findsNWidgets(2));
-    expect(find.text('Zaten hesabın var mı? Giriş yap'), findsOneWidget);
+    await tester.ensureVisible(registerButton);
+    await tester.tap(registerButton);
+    await tester.pumpAndSettle();
+
+    expect(find.text('Create Account'), findsNWidgets(2));
+    expect(find.text('First Name'), findsOneWidget);
+    expect(find.text('Last Name'), findsOneWidget);
+    expect(find.text('Confirm Password'), findsOneWidget);
+    expect(
+      find.text('Already have an account? Log In'),
+      findsOneWidget,
+    );
   });
 }
