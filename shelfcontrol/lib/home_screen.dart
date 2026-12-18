@@ -1,7 +1,7 @@
 
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'stock_screen.dart';
 import 'shopping_list_screen.dart';
 import 'household_screen.dart';
@@ -140,7 +140,71 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+Widget _buildStats() {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) return const SizedBox();
 
+  final db = FirebaseFirestore.instance;
+
+  return StreamBuilder(
+    stream: db.collection('users').doc(user.uid).snapshots(),
+    builder: (context, userSnapshot) {
+      if (userSnapshot.hasError) {
+        return const Text('Could not load profile.');
+      }
+
+      if (!userSnapshot.hasData) {
+        return const CircularProgressIndicator();
+      }
+
+      final familyId =
+          userSnapshot.data?.data()?['familyInvolved'] ?? '';
+
+      final ref = familyId.isEmpty
+          ? db.collection('users').doc(user.uid)
+          : db.collection('families').doc(familyId);
+
+      return StreamBuilder(
+        stream: ref.collection('products').snapshots(),
+        builder: (context, snapshot) {
+          if (snapshot.hasError) {
+            return const Text('Could not load products.');
+          }
+
+          if (!snapshot.hasData) {
+            return const CircularProgressIndicator();
+          }
+
+          final products = snapshot.data!.docs;
+          int lowStock = 0;
+
+          for (final product in products) {
+            final data = product.data();
+
+            if (data['quantity'] <= data['minimumStock']) {
+              lowStock++;
+            }
+          }
+
+          return StreamBuilder(
+  stream: ref.collection('shoppingList').snapshots(),
+  builder: (context, shoppingSnapshot) {
+    final count = shoppingSnapshot.data?.docs.length;
+
+    return Row(
+      children: [
+        _statItem('${products.length}', 'Products'),
+        _statItem('$lowStock', 'Low stock'),
+        _statItem(count?.toString() ?? '--', 'To buy'),
+      ],
+    );
+  },
+);
+        },
+      );
+    },
+  );
+}
   Widget _buildDashboard() {
     return SafeArea(
       child: SingleChildScrollView(
@@ -158,14 +222,24 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
             ),
             const SizedBox(height: 8),
-            const Text(
-              'Hello, welcome home! 👋',
-              style: TextStyle(
-                color: darkText,
-                fontSize: 25,
-                fontWeight: FontWeight.bold,
-              ),
-            ),
+            StreamBuilder(
+  stream: FirebaseFirestore.instance
+      .collection('users')
+      .doc(FirebaseAuth.instance.currentUser?.uid)
+      .snapshots(),
+  builder: (context, snapshot) {
+    final name = snapshot.data?.data()?['userName'] ?? '';
+
+    return Text(
+      name.isEmpty ? 'Welcome home! 👋' : 'Hello, $name! 👋',
+      style: const TextStyle(
+        color: darkText,
+        fontSize: 25,
+        fontWeight: FontWeight.bold,
+      ),
+    );
+  },
+),
             const SizedBox(height: 6),
             const Text(
               "Here's what's happening in your kitchen.",
@@ -204,16 +278,10 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   ),
                   const SizedBox(height: 12),
-                  Row(
-                    children: [
-                      _statItem('--', 'Products'),
-                      _statItem('--', 'Low stock'),
-                      _statItem('--', 'To buy'),
-                    ],
-                  ),
+                  _buildStats(),
                   const SizedBox(height: 14),
                   const Text(
-                    'Inventory data will appear here.',
+                    'Your kitchen summary.',
                     style: TextStyle(
                       color: Color(0xFFD5F2E5),
                       fontSize: 11,
