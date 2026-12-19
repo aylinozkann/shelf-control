@@ -671,7 +671,17 @@ service cloud.firestore {
 
       match /members/{memberId} {
 
-        allow read: if request.auth != null
+        // A user can check their own membership doc (e.g. while accepting an invitation),
+        // while listing or reading other members is restricted to current household members.
+        allow get: if request.auth != null
+          && (
+            request.auth.uid == memberId
+            || exists(
+              /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
+            )
+          );
+
+        allow list: if request.auth != null
           && exists(
             /databases/$(database)/documents/families/$(familyId)/members/$(request.auth.uid)
           );

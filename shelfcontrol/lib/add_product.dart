@@ -243,6 +243,90 @@ class _AddProductState extends State<AddProduct> {
     }
   }
 
+  Future<void> deleteProduct() async {
+    final productId = widget.productId;
+    if (productId == null) return;
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Delete Product'),
+        content: const Text('Are you sure you want to remove this product?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Cancel'),
+          ),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(context, true),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.red,
+              foregroundColor: Colors.white,
+            ),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) {
+      setState(() => errorText = 'Please log in first.');
+      return;
+    }
+
+    setState(() {
+      isSaving = true;
+      errorText = null;
+    });
+
+    try {
+      final db = FirebaseFirestore.instance;
+      final userDoc = await db.collection('users').doc(user.uid).get();
+      final familyId =
+          (userDoc.data()?['familyInvolved'] as String? ?? '').trim();
+
+      final batch = db.batch();
+      final userProductRef = db
+          .collection('users')
+          .doc(user.uid)
+          .collection(widget.collectionName)
+          .doc(productId);
+      batch.delete(userProductRef);
+
+      if (familyId.isNotEmpty) {
+        final familyProductRef = db
+            .collection('families')
+            .doc(familyId)
+            .collection(widget.collectionName)
+            .doc(productId);
+        batch.delete(familyProductRef);
+      }
+
+      await batch.commit();
+
+      if (!mounted) return;
+      Navigator.pop(context, {
+        'id': productId,
+        'deleted': true,
+      });
+    } on FirebaseException catch (e) {
+      if (mounted) {
+        setState(() => errorText = e.message ?? e.code);
+      }
+    } catch (e) {
+      if (mounted) {
+        setState(() => errorText = e.toString());
+      }
+    } finally {
+      if (mounted) {
+        setState(() => isSaving = false);
+      }
+    }
+  }
+
   InputDecoration inputStyle(String label, IconData icon) {
     final accent = widget.accentColor;
     return InputDecoration(
@@ -321,15 +405,30 @@ class _AddProductState extends State<AddProduct> {
                   ],
                 ),
 
-                const SizedBox(height: 8),
-                Text(
-                  subtitleText,
-                  style: const TextStyle(
-                    color: Color(0xFF75837C),
-                    fontSize: 13,
-                  ),
+                const SizedBox(height: 4),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        subtitleText,
+                        style: const TextStyle(
+                          color: Color(0xFF75837C),
+                          fontSize: 13,
+                        ),
+                      ),
+                    ),
+                    if (isEditing)
+                      IconButton(
+                        tooltip: 'Delete',
+                        onPressed: isSaving ? null : deleteProduct,
+                        icon: const Icon(
+                          Icons.delete_outline,
+                          color: Colors.red,
+                        ),
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 24),
+                const SizedBox(height: 20),
 
                 TextFormField(
                   controller: nameController,

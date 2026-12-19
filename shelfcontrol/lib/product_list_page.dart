@@ -79,11 +79,16 @@ class ProductListPage extends StatelessWidget {
     );
 
     if (result != null && context.mounted) {
+      final isDeleted = result['deleted'] == true;
       final isEditing = productId != null;
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
-            isEditing ? 'Product updated!' : 'Product added!',
+            isDeleted
+                ? 'Product deleted!'
+                : isEditing
+                    ? 'Product updated!'
+                    : 'Product added!',
           ),
         ),
       );

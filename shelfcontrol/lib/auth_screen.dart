@@ -183,6 +183,12 @@ class _AuthScreenState extends State<AuthScreen> {
     }
   }
 
+  static const _bgGreen = Color(0xFF364B45);
+  static const _cardGreen = Color(0xFF4F6B63);
+  static const _buttonGreen = Color(0xFF2B3C37);
+  static const _heartRed = Color(0xFFA81E27);
+  static const _errorCoral = Color(0xFFFF8A80);
+
   InputDecoration _inputDecoration(
     String label,
     IconData icon, {
@@ -190,21 +196,29 @@ class _AuthScreenState extends State<AuthScreen> {
   }) {
     return InputDecoration(
       labelText: label,
-      prefixIcon: Icon(icon, color: const Color(0xFF237C60)),
+      labelStyle: const TextStyle(color: Colors.white70),
+      prefixIcon: Icon(icon, color: Colors.white),
       suffixIcon: suffix,
-      border: OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
+      filled: true,
+      fillColor: _bgGreen,
+      errorStyle: const TextStyle(color: _errorCoral),
+      border: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: BorderSide.none,
+      ),
+      focusedBorder: OutlineInputBorder(
+        borderRadius: BorderRadius.circular(12),
+        borderSide: const BorderSide(color: Colors.white54, width: 1.4),
+      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
-    const green = Color(0xFF237C60);
-    const darkText = Color(0xFF152D28);
-    const mutedText = Color(0xFF75837C);
     final title = _isCreatingAccount ? 'Create Account' : 'Log In';
 
     return Scaffold(
-      backgroundColor: const Color(0xFFF5F7FB),
+      backgroundColor: _bgGreen,
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
@@ -213,30 +227,37 @@ class _AuthScreenState extends State<AuthScreen> {
               constraints: const BoxConstraints(maxWidth: 400),
               child: Column(
                 children: [
-                  const Icon(
-                    Icons.inventory_2_rounded,
-                    color: green,
-                    size: 42,
+                  Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: _cardGreen,
+                      borderRadius: BorderRadius.circular(18),
+                    ),
+                    child: const Icon(
+                      Icons.favorite_rounded,
+                      color: _heartRed,
+                      size: 36,
+                    ),
                   ),
-                  const SizedBox(height: 10),
+                  const SizedBox(height: 12),
                   const Text(
                     'Shelf Control',
                     style: TextStyle(
                       fontSize: 26,
                       fontWeight: FontWeight.bold,
-                      color: darkText,
+                      color: Colors.white,
                     ),
                   ),
                   const SizedBox(height: 4),
                   const Text(
                     'Your home, organized.',
-                    style: TextStyle(color: mutedText, fontSize: 13),
+                    style: TextStyle(color: Colors.white, fontSize: 13),
                   ),
                   const SizedBox(height: 24),
                   Container(
                     padding: const EdgeInsets.all(20),
                     decoration: BoxDecoration(
-                      color: Colors.white,
+                      color: _cardGreen,
                       borderRadius: BorderRadius.circular(20),
                     ),
                     child: Form(
@@ -250,13 +271,14 @@ class _AuthScreenState extends State<AuthScreen> {
                             style: const TextStyle(
                               fontSize: 22,
                               fontWeight: FontWeight.bold,
-                              color: darkText,
+                              color: Colors.white,
                             ),
                           ),
                           const SizedBox(height: 20),
                           if (_isCreatingAccount) ...[
                             TextFormField(
                               controller: _nameController,
+                              style: const TextStyle(color: Colors.white),
                               decoration: _inputDecoration(
                                 'First Name',
                                 Icons.person_outline,
@@ -268,6 +290,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             const SizedBox(height: 12),
                             TextFormField(
                               controller: _surnameController,
+                              style: const TextStyle(color: Colors.white),
                               decoration: _inputDecoration(
                                 'Last Name',
                                 Icons.person_outline,
@@ -281,6 +304,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           TextFormField(
                             controller: _emailController,
                             keyboardType: TextInputType.emailAddress,
+                            style: const TextStyle(color: Colors.white),
                             decoration: _inputDecoration(
                               'Email',
                               Icons.mail_outline,
@@ -296,6 +320,7 @@ class _AuthScreenState extends State<AuthScreen> {
                           TextFormField(
                             controller: _passwordController,
                             obscureText: !_isPasswordVisible,
+                            style: const TextStyle(color: Colors.white),
                             decoration: _inputDecoration(
                               'Password',
                               Icons.lock_outline,
@@ -304,6 +329,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                   _isPasswordVisible
                                       ? Icons.visibility
                                       : Icons.visibility_off,
+                                  color: Colors.white70,
                                 ),
                                 onPressed: () => setState(
                                   () =>
@@ -320,6 +346,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             TextFormField(
                               controller: _confirmPasswordController,
                               obscureText: !_isConfirmPasswordVisible,
+                              style: const TextStyle(color: Colors.white),
                               decoration: _inputDecoration(
                                 'Confirm Password',
                                 Icons.lock_outline,
@@ -328,6 +355,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                     _isConfirmPasswordVisible
                                         ? Icons.visibility
                                         : Icons.visibility_off,
+                                    color: Colors.white70,
                                   ),
                                   onPressed: () => setState(
                                     () => _isConfirmPasswordVisible =
@@ -347,7 +375,7 @@ class _AuthScreenState extends State<AuthScreen> {
                                     _isSubmitting ? null : _resetPassword,
                                 child: const Text(
                                   'Forgot Password?',
-                                  style: TextStyle(color: green),
+                                  style: TextStyle(color: Colors.white),
                                 ),
                               ),
                             ),
@@ -356,7 +384,7 @@ class _AuthScreenState extends State<AuthScreen> {
                             Text(
                               _errorMessage!,
                               textAlign: TextAlign.center,
-                              style: const TextStyle(color: Colors.red),
+                              style: const TextStyle(color: _errorCoral),
                             ),
                           ],
                           const SizedBox(height: 16),
@@ -365,7 +393,8 @@ class _AuthScreenState extends State<AuthScreen> {
                             child: FilledButton(
                               onPressed: _isSubmitting ? null : _submit,
                               style: FilledButton.styleFrom(
-                                backgroundColor: green,
+                                backgroundColor: _buttonGreen,
+                                foregroundColor: Colors.white,
                                 shape: RoundedRectangleBorder(
                                   borderRadius: BorderRadius.circular(12),
                                 ),
@@ -379,7 +408,12 @@ class _AuthScreenState extends State<AuthScreen> {
                                         color: Colors.white,
                                       ),
                                     )
-                                  : Text(title),
+                                  : Text(
+                                      title,
+                                      style: const TextStyle(
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
                             ),
                           ),
                           const SizedBox(height: 8),
@@ -396,7 +430,7 @@ class _AuthScreenState extends State<AuthScreen> {
                               _isCreatingAccount
                                   ? 'Already have an account? Log In'
                                   : "Don't have an account? Create Account",
-                              style: const TextStyle(color: green),
+                              style: const TextStyle(color: Colors.white),
                             ),
                           ),
                         ],
