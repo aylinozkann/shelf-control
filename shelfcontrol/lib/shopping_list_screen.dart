@@ -9,8 +9,8 @@ class ShoppingListScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const ProductListPage(
       collectionName: 'shoppingList',
-      accentColor: Color(0xFFD65A91),
-      lightAccentColor: Color(0xFFFFE8F1),
+      accentColor: Color(0xFF55B06E),
+      lightAccentColor: Color(0xFFEAF7EE),
       eyebrow: 'SHOPPING',
       pageTitle: 'Shopping List',
       pageSubtitle: 'Everything you need, all in one place.',
@@ -21,12 +21,14 @@ class ShoppingListScreen extends StatelessWidget {
       emptyIcon: Icons.shopping_basket_outlined,
       emptyTitle: 'Your shopping list is empty',
       emptySubtitle: 'Items you need to buy\nwill appear here.',
-      tipBackgroundColor: Color(0xFFFFE8F1),
-      tipIconColor: Color(0xFFD65A91),
+      tipBackgroundColor: Color(0xFF4F6B63),
+      tipIconColor: Colors.white,
       tipText:
           'Tip: Add items to your shopping list so you never forget what to buy.',
-      tipTextColor: Color(0xFF96516F),
+      tipTextColor: Colors.white,
       addButtonLabel: 'Add to List',
+      showMinimumStock: false,
+      darkTheme: true,
     );
   }
 }

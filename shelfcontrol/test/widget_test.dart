@@ -13,10 +13,7 @@ void main() {
   testWidgets('Login and register screen test', (tester) async {
     await tester.pumpWidget(
       MaterialApp(
-        home: AuthScreen(
-          auth: _UnusedFirebaseAuth(),
-          onRegistering: (value) {},
-        ),
+        home: AuthScreen(auth: _UnusedFirebaseAuth()),
       ),
     );
 

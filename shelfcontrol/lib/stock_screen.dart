@@ -9,8 +9,8 @@ class StockScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     return const ProductListPage(
       collectionName: 'products',
-      accentColor: Color(0xFF237C60),
-      lightAccentColor: Color(0xFFE6F3EA),
+      accentColor: Color(0xFF54321B),
+      lightAccentColor: Color(0xFFF3EAE4),
       eyebrow: 'MY INVENTORY',
       pageTitle: 'My Stock',
       pageSubtitle: 'Keep track of everything in your kitchen.',
@@ -21,12 +21,13 @@ class StockScreen extends StatelessWidget {
       emptyIcon: Icons.inventory_2_outlined,
       emptyTitle: 'No products yet',
       emptySubtitle: 'Your products will appear here\nonce you add them.',
-      tipBackgroundColor: Color(0xFFFFF0E2),
-      tipIconColor: Color(0xFFD88735),
+      tipBackgroundColor: Color(0xFF4F6B63),
+      tipIconColor: Colors.white,
       tipText:
           'Tip: Keep your inventory updated to avoid running out of essentials.',
-      tipTextColor: Color(0xFF805B37),
+      tipTextColor: Colors.white,
       addButtonLabel: 'Add Product',
+      darkTheme: true,
     );
   }
 }

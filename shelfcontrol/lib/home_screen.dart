@@ -7,8 +7,9 @@ import 'shopping_list_screen.dart';
 import 'household_screen.dart';
 import 'profile_drawer.dart';
 
-const primaryGreen = Color(0xFF237C60);
-const backgroundColor = Color(0xFFF5F7FB);
+const primaryGreen = Color(0xFF4F6B63); // Matte dark green (cards)
+const backgroundColor = Color(0xFF364B45); // 1-2 shades darker green (background)
+const darkCabinetGreen = Color(0xFF2B3C37); // Deepest green (AppBar & NavBar)
 const darkText = Color(0xFF152D28);
 
 class HomeScreen extends StatefulWidget {
@@ -33,7 +34,9 @@ class _HomeScreenState extends State<HomeScreen> {
       backgroundColor: backgroundColor,
 
       appBar: AppBar(
-        backgroundColor: Colors.white,
+        backgroundColor: darkCabinetGreen,
+        foregroundColor: Colors.white,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
         titleSpacing: 16,
         title: Row(
@@ -41,12 +44,12 @@ class _HomeScreenState extends State<HomeScreen> {
             Container(
               padding: const EdgeInsets.all(8),
               decoration: BoxDecoration(
-                color: const Color(0xFFE7F3EB),
+                color: primaryGreen,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: const Icon(
-                Icons.inventory_2_rounded,
-                color: primaryGreen,
+                Icons.favorite_rounded,
+                color: Color(0xFFA81E27),
               ),
             ),
             const SizedBox(width: 10),
@@ -58,14 +61,14 @@ class _HomeScreenState extends State<HomeScreen> {
                   style: TextStyle(
                     fontSize: 18,
                     fontWeight: FontWeight.bold,
-                    color: darkText,
+                    color: Colors.white,
                   ),
                 ),
                 Text(
                   'Your home, organized.',
                   style: TextStyle(
                     fontSize: 11,
-                    color: Colors.grey,
+                    color: Colors.white,
                   ),
                 ),
               ],
@@ -77,7 +80,7 @@ class _HomeScreenState extends State<HomeScreen> {
             tooltip: 'Log out',
             icon: const Icon(
               Icons.logout_rounded,
-              color: darkText,
+              color: Colors.white,
             ),
             onPressed: () async {
               await FirebaseAuth.instance.signOut();
@@ -98,358 +101,312 @@ class _HomeScreenState extends State<HomeScreen> {
         ],
       ),
 
-      bottomNavigationBar: NavigationBar(
-        backgroundColor: Colors.white,
-        indicatorColor: const Color(0xFFE0F2E8),
-        selectedIndex: selectedIndex,
-        onDestinationSelected: openPage,
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.home_outlined),
-            selectedIcon: Icon(
-              Icons.home,
-              color: primaryGreen,
-            ),
-            label: 'Home',
+      bottomNavigationBar: NavigationBarTheme(
+        data: NavigationBarThemeData(
+          backgroundColor: darkCabinetGreen,
+          indicatorColor: primaryGreen,
+          labelTextStyle: WidgetStateProperty.resolveWith((states) {
+            final isSelected = states.contains(WidgetState.selected);
+            return TextStyle(
+              color: Colors.white,
+              fontSize: 12,
+              fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+            );
+          }),
+          iconTheme: const WidgetStatePropertyAll(
+            IconThemeData(color: Colors.white),
           ),
-          NavigationDestination(
-            icon: Icon(Icons.inventory_2_outlined),
-            selectedIcon: Icon(
-              Icons.inventory_2,
-              color: primaryGreen,
+        ),
+        child: NavigationBar(
+          selectedIndex: selectedIndex,
+          onDestinationSelected: openPage,
+          destinations: const [
+            NavigationDestination(
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Home',
             ),
-            label: 'Stock',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.shopping_cart_outlined),
-            selectedIcon: Icon(
-              Icons.shopping_cart,
-              color: primaryGreen,
+            NavigationDestination(
+              icon: Icon(Icons.inventory_2_outlined),
+              selectedIcon: Icon(Icons.inventory_2),
+              label: 'Stock',
             ),
-            label: 'Shopping',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.people_outline),
-            selectedIcon: Icon(
-              Icons.people,
-              color: primaryGreen,
+            NavigationDestination(
+              icon: Icon(Icons.shopping_cart_outlined),
+              selectedIcon: Icon(Icons.shopping_cart),
+              label: 'Shopping',
             ),
-            label: 'Household',
-          ),
-        ],
-      ),
-    );
-  }
-Widget _buildStats() {
-  final user = FirebaseAuth.instance.currentUser;
-  if (user == null) return const SizedBox();
-
-  final db = FirebaseFirestore.instance;
-
-  return StreamBuilder(
-    stream: db.collection('users').doc(user.uid).snapshots(),
-    builder: (context, userSnapshot) {
-      if (userSnapshot.hasError) {
-        return const Text('Could not load profile.');
-      }
-
-      if (!userSnapshot.hasData) {
-        return const CircularProgressIndicator();
-      }
-
-      final familyId =
-          userSnapshot.data?.data()?['familyInvolved'] ?? '';
-
-      final ref = familyId.isEmpty
-          ? db.collection('users').doc(user.uid)
-          : db.collection('families').doc(familyId);
-
-      return StreamBuilder(
-        stream: ref.collection('products').snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Text('Could not load products.');
-          }
-
-          if (!snapshot.hasData) {
-            return const CircularProgressIndicator();
-          }
-
-          final products = snapshot.data!.docs;
-          int lowStock = 0;
-
-          for (final product in products) {
-            final data = product.data();
-
-            if (data['quantity'] <= data['minimumStock']) {
-              lowStock++;
-            }
-          }
-
-          return StreamBuilder(
-  stream: ref.collection('shoppingList').snapshots(),
-  builder: (context, shoppingSnapshot) {
-    final count = shoppingSnapshot.data?.docs.length;
-
-    return Row(
-      children: [
-        _statItem('${products.length}', 'Products'),
-        _statItem('$lowStock', 'Low stock'),
-        _statItem(count?.toString() ?? '--', 'To buy'),
-      ],
-    );
-  },
-);
-        },
-      );
-    },
-  );
-}
-  Widget _buildDashboard() {
-    return SafeArea(
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'WELCOME HOME',
-              style: TextStyle(
-                color: primaryGreen,
-                fontSize: 12,
-                fontWeight: FontWeight.bold,
-                letterSpacing: 1.5,
-              ),
+            NavigationDestination(
+              icon: Icon(Icons.people_outline),
+              selectedIcon: Icon(Icons.people),
+              label: 'Household',
             ),
-            const SizedBox(height: 8),
-            StreamBuilder(
-  stream: FirebaseFirestore.instance
-      .collection('users')
-      .doc(FirebaseAuth.instance.currentUser?.uid)
-      .snapshots(),
-  builder: (context, snapshot) {
-    final name = snapshot.data?.data()?['userName'] ?? '';
-
-    return Text(
-      name.isEmpty ? 'Welcome home! 👋' : 'Hello, $name! 👋',
-      style: const TextStyle(
-        color: darkText,
-        fontSize: 25,
-        fontWeight: FontWeight.bold,
-      ),
-    );
-  },
-),
-            const SizedBox(height: 6),
-            const Text(
-              "Here's what's happening in your kitchen.",
-              style: TextStyle(
-                color: Color(0xFF75837C),
-                fontSize: 13,
-              ),
-            ),
-            const SizedBox(height: 25),
-            // Kitchen overview
-            Container(
-              width: double.infinity,
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: primaryGreen,
-                borderRadius: BorderRadius.circular(12),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        'Kitchen overview',
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 17,
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                      Icon(
-                        Icons.home_rounded,
-                        color: Colors.white70,
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 12),
-                  _buildStats(),
-                  const SizedBox(height: 14),
-                  const Text(
-                    'Your kitchen summary.',
-                    style: TextStyle(
-                      color: Color(0xFFD5F2E5),
-                      fontSize: 11,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 28),
-            const Text(
-              'Quick access',
-              style: TextStyle(
-                fontSize: 19,
-                fontWeight: FontWeight.bold,
-                color: darkText,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _quickCard(
-                    'My Stock',
-                    'Manage inventory',
-                    Icons.inventory_2_rounded,
-                    const Color(0xFFE6F3EA),
-                    const Color(0xFF26865B),
-                    () => openPage(1),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _quickCard(
-                    'Shopping List',
-                    'Things to buy',
-                    Icons.shopping_cart_rounded,
-                    const Color(0xFFFFF0E2),
-                    const Color(0xFFD88735),
-                    () => openPage(2),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
-            Row(
-              children: [
-                Expanded(
-                  child: _quickCard(
-                    'Household',
-                    'Shared home',
-                    Icons.people_rounded,
-                    const Color(0xFFE8EDFF),
-                    const Color(0xFF6576D5),
-                    () => openPage(3),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: _quickCard(
-                    'Low Stock',
-                    'Needs attention',
-                    Icons.warning_amber_rounded,
-                    const Color(0xFFFFE9E7),
-                    const Color(0xFFD66A60),
-                    () => openPage(1),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 28),
-            Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-              children: [
-                const Text(
-                  'Low stock alerts',
-                  style: TextStyle(
-                    fontSize: 19,
-                    fontWeight: FontWeight.bold,
-                    color: darkText,
-                  ),
-                ),
-                TextButton(
-                  onPressed: () => openPage(1),
-                  child: const Text(
-                    'View all',
-                    style: TextStyle(
-                      color: primaryGreen,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            const SizedBox(height: 8),
-
-            Container(
-              padding: const EdgeInsets.all(17),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFF5E8),
-                borderRadius: BorderRadius.circular(17),
-              ),
-              child: const Row(
-                children: [
-                  Icon(
-                    Icons.warning_amber_rounded,
-                    color: Color(0xFFC78232),
-                    size: 30,
-                  ),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Running low on essentials?',
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF493A28),
-                            fontSize: 13,
-                          ),
-                        ),
-                        SizedBox(height: 4),
-                        Text(
-                          'Check your inventory and shopping list.',
-                          style: TextStyle(
-                            color: Color(0xFF816B4E),
-                            fontSize: 11,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 20),
           ],
         ),
       ),
     );
   }
+  Widget _buildStats(DocumentReference<Map<String, dynamic>> baseRef) {
+    return Row(
+      children: [
+        Expanded(
+          flex: 2,
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: baseRef.collection('products').snapshots(),
+            builder: (context, snapshot) {
+              if (!snapshot.hasData) {
+                return Row(
+                  children: [
+                    Expanded(child: _statItem('--', 'in stock')),
+                    Expanded(
+                      child: _statItem(
+                        '--',
+                        'on low stock',
+                        labelColor: const Color(0xFFFF6B6B),
+                      ),
+                    ),
+                  ],
+                );
+              }
 
- 
+              final products = snapshot.data!.docs;
+              int lowStock = 0;
 
-  Widget _statItem(String number, String label) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            number,
-            style: const TextStyle(
-              color: Colors.white,
-              fontSize: 29,
-              fontWeight: FontWeight.bold,
+              for (final product in products) {
+                final data = product.data();
+                final qty = data['quantity'];
+                final minStock = data['minimumStock'];
+                if (qty is num && minStock is num && qty <= minStock) {
+                  lowStock++;
+                }
+              }
+
+              return Row(
+                children: [
+                  Expanded(child: _statItem('${products.length}', 'in stock')),
+                  Expanded(
+                    child: _statItem(
+                      '$lowStock',
+                      'on low stock',
+                      labelColor: const Color(0xFFFF6B6B),
+                    ),
+                  ),
+                ],
+              );
+            },
+          ),
+        ),
+        Expanded(
+          child: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
+            stream: baseRef.collection('shoppingList').snapshots(),
+            builder: (context, snapshot) {
+              final count = snapshot.data?.docs.length;
+              return _statItem(count?.toString() ?? '--', 'to buy');
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildDashboard() {
+    final user = FirebaseAuth.instance.currentUser;
+    if (user == null) return const SizedBox();
+
+    final db = FirebaseFirestore.instance;
+
+    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
+      stream: db.collection('users').doc(user.uid).snapshots(),
+      builder: (context, userSnapshot) {
+        final userData = userSnapshot.data?.data();
+        final name = (userData?['userName'] as String? ?? '').trim();
+        final familyId = (userData?['familyInvolved'] as String? ?? '').trim();
+
+        final baseRef = familyId.isEmpty
+            ? db.collection('users').doc(user.uid)
+            : db.collection('families').doc(familyId);
+
+        return SafeArea(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text(
+                  'WELCOME HOME',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12,
+                    fontWeight: FontWeight.bold,
+                    letterSpacing: 1.5,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  name.isEmpty ? 'Welcome home! 👋' : 'Hello, $name! 👋',
+                  style: const TextStyle(
+                    color: Colors.white,
+                    fontSize: 25,
+                    fontWeight: FontWeight.bold,
+                  ),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  "Here's what's happening in your kitchen.",
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 13,
+                  ),
+                ),
+                const SizedBox(height: 25),
+                // Kitchen overview
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(18),
+                  decoration: BoxDecoration(
+                    color: primaryGreen,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.center,
+                    children: [
+                      const SizedBox(
+                        width: double.infinity,
+                        child: Stack(
+                          alignment: Alignment.center,
+                          children: [
+                            Text(
+                              'Kitchen Overview',
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                color: Colors.white,
+                                fontSize: 17,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                            Align(
+                              alignment: Alignment.centerRight,
+                              child: Icon(
+                                Icons.home_rounded,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      _buildStats(baseRef),
+                      const SizedBox(height: 14),
+                      const Text(
+                        'Your kitchen summary.',
+                        textAlign: TextAlign.center,
+                        style: TextStyle(
+                          color: Colors.white,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 28),
+                const Text(
+                  'At a glance',
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.bold,
+                    color: Colors.white,
+                  ),
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _quickCard(
+                        'My Stock',
+                        'Manage inventory',
+                        Icons.inventory_2_rounded,
+                        primaryGreen,
+                        const Color(0xFF54321B),
+                        () => openPage(1),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _quickCard(
+                        'Shopping List',
+                        'Things to buy',
+                        Icons.shopping_cart_rounded,
+                        primaryGreen,
+                        const Color(0xFF55B06E),
+                        () => openPage(2),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: _quickCard(
+                        'Household',
+                        'Shared home',
+                        Icons.people_rounded,
+                        primaryGreen,
+                        const Color(0xFF2B9E98),
+                        () => openPage(3),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: _quickCard(
+                        'Low Stock',
+                        'Needs attention',
+                        Icons.warning_amber_rounded,
+                        primaryGreen,
+                        const Color(0xFFFF7A6B),
+                        () => openPage(1),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 20),
+              ],
             ),
           ),
-          const SizedBox(height: 3),
-          Text(
-            label,
-            style: const TextStyle(
-              color: Color(0xFFD5F2E5),
-              fontSize: 12,
-            ),
+        );
+      },
+    );
+  }
+
+  Widget _statItem(
+    String number,
+    String label, {
+    Color labelColor = Colors.white,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Text(
+          number,
+          textAlign: TextAlign.center,
+          style: const TextStyle(
+            color: Colors.white,
+            fontSize: 29,
+            fontWeight: FontWeight.bold,
           ),
-        ],
-      ),
+        ),
+        const SizedBox(height: 3),
+        Text(
+          label,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            color: labelColor,
+            fontSize: 12,
+            fontWeight:
+                labelColor != Colors.white ? FontWeight.w600 : FontWeight.normal,
+          ),
+        ),
+      ],
     );
   }
 
@@ -457,42 +414,60 @@ Widget _buildStats() {
     String title,
     String subtitle,
     IconData icon,
-    Color background,
+    Color cardColor,
     Color iconColor,
     VoidCallback onTap,
   ) {
     return Material(
-      color: background,
+      color: cardColor,
       borderRadius: BorderRadius.circular(18),
       child: InkWell(
         onTap: onTap,
         borderRadius: BorderRadius.circular(18),
         child: Container(
-          height: 135,
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
+          height: 170,
+          padding: const EdgeInsets.fromLTRB(18, 18, 22, 18),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(
-                icon,
-                color: iconColor,
-                size: 28,
-              ),
-              const Spacer(),
-              Text(
-                title,
-                style: const TextStyle(
-                  color: darkText,
-                  fontSize: 15,
-                  fontWeight: FontWeight.bold,
+              // Larger icon centered on the left inside the cutout badge
+              Container(
+                padding: const EdgeInsets.all(14),
+                decoration: BoxDecoration(
+                  color: backgroundColor,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: Icon(
+                  icon,
+                  color: iconColor,
+                  size: 36,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: const TextStyle(
-                  color: Color(0xFF68766D),
-                  fontSize: 11,
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      textAlign: TextAlign.left,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      subtitle,
+                      textAlign: TextAlign.left,
+                      style: const TextStyle(
+                        color: Colors.white,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],

@@ -11,6 +11,7 @@ class AddProduct extends StatefulWidget {
     this.lightAccentColor = const Color(0xFFEAF7F1),
     this.addTitle = 'Add Product',
     this.addButtonLabel = 'Add Product',
+    this.showMinimumStock = true,
     this.productId,
     this.existingProduct,
   });
@@ -20,6 +21,7 @@ class AddProduct extends StatefulWidget {
   final Color lightAccentColor;
   final String addTitle;
   final String addButtonLabel;
+  final bool showMinimumStock;
   final String? productId;
   final Map<String, dynamic>? existingProduct;
 
@@ -141,9 +143,11 @@ class _AddProductState extends State<AddProduct> {
           quantityController.text.trim().replaceAll(',', '.'),
         ),
         'unit': unit,
-        'minimumStock': double.parse(
-          minimumController.text.trim().replaceAll(',', '.'),
-        ),
+        'minimumStock': widget.showMinimumStock
+            ? double.parse(
+                minimumController.text.trim().replaceAll(',', '.'),
+              )
+            : 0.0,
       };
 
       final db = FirebaseFirestore.instance;
@@ -411,34 +415,36 @@ class _AddProductState extends State<AddProduct> {
                   ],
                 ),
 
-                const SizedBox(height: 18),
+                if (widget.showMinimumStock) ...[
+                  const SizedBox(height: 18),
 
-                TextFormField(
-                  controller: minimumController,
-                  keyboardType:
-                      const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  inputFormatters: [
-                    FilteringTextInputFormatter.allow(
-                      RegExp(r'[0-9.,]'),
+                  TextFormField(
+                    controller: minimumController,
+                    keyboardType:
+                        const TextInputType.numberWithOptions(
+                      decimal: true,
                     ),
-                  ],
-                  decoration: inputStyle(
-                    'Minimum Stock Level',
-                    Icons.notifications_active_outlined,
+                    inputFormatters: [
+                      FilteringTextInputFormatter.allow(
+                        RegExp(r'[0-9.,]'),
+                      ),
+                    ],
+                    decoration: inputStyle(
+                      'Minimum Stock Level',
+                      Icons.notifications_active_outlined,
+                    ),
+                    validator: checkNumber,
                   ),
-                  validator: checkNumber,
-                ),
 
-                const SizedBox(height: 7),
-                const Text(
-                  'Set the minimum amount you want to keep in stock.',
-                  style: TextStyle(
-                    color: Color(0xFF75837C),
-                    fontSize: 12,
+                  const SizedBox(height: 7),
+                  const Text(
+                    'Set the minimum amount you want to keep in stock.',
+                    style: TextStyle(
+                      color: Color(0xFF75837C),
+                      fontSize: 12,
+                    ),
                   ),
-                ),
+                ],
 
                 if (errorText != null) ...[
                   const SizedBox(height: 14),

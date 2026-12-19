@@ -25,6 +25,8 @@ class ProductListPage extends StatelessWidget {
     required this.tipText,
     required this.tipTextColor,
     required this.addButtonLabel,
+    this.showMinimumStock = true,
+    this.darkTheme = false,
   });
 
   final String collectionName;
@@ -45,9 +47,16 @@ class ProductListPage extends StatelessWidget {
   final String tipText;
   final Color tipTextColor;
   final String addButtonLabel;
+  final bool showMinimumStock;
+  final bool darkTheme;
 
   static const darkText = Color(0xFF152D28);
   static const mutedText = Color(0xFF75837C);
+  static const darkCardColor = Color(0xFF4F6B63);
+
+  Color get _titleColor => darkTheme ? Colors.white : darkText;
+  Color get _subtitleColor => darkTheme ? Colors.white : mutedText;
+  Color get _cardBackground => darkTheme ? darkCardColor : Colors.white;
 
   // Opens AddProduct for creating a new product or editing an existing one.
   Future<void> _openProductDialog(
@@ -63,6 +72,7 @@ class ProductListPage extends StatelessWidget {
         lightAccentColor: lightAccentColor,
         addTitle: addButtonLabel,
         addButtonLabel: addButtonLabel,
+        showMinimumStock: showMinimumStock,
         productId: productId,
         existingProduct: existingProduct,
       ),
@@ -92,6 +102,7 @@ class ProductListPage extends StatelessWidget {
         title: 'Search $listSectionTitle',
         accentColor: accentColor,
         emptyText: emptyTitle,
+        showMinimumStock: showMinimumStock,
         onSelectProduct: (id, data) => _openProductDialog(
           context,
           productId: id,
@@ -179,7 +190,7 @@ class ProductListPage extends StatelessWidget {
               Text(
                 eyebrow,
                 style: TextStyle(
-                  color: accentColor,
+                  color: darkTheme ? Colors.white : accentColor,
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
                   letterSpacing: 1.5,
@@ -188,8 +199,8 @@ class ProductListPage extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 pageTitle,
-                style: const TextStyle(
-                  color: darkText,
+                style: TextStyle(
+                  color: _titleColor,
                   fontSize: 27,
                   fontWeight: FontWeight.bold,
                 ),
@@ -197,7 +208,7 @@ class ProductListPage extends StatelessWidget {
               const SizedBox(height: 6),
               Text(
                 pageSubtitle,
-                style: const TextStyle(color: mutedText, fontSize: 13),
+                style: TextStyle(color: _subtitleColor, fontSize: 13),
               ),
             ],
           ),
@@ -231,7 +242,7 @@ class ProductListPage extends StatelessWidget {
                       Text(
                         overviewSubtitle,
                         style: const TextStyle(
-                          color: Colors.white70,
+                          color: Colors.white,
                           fontSize: 12,
                         ),
                       ),
@@ -255,16 +266,23 @@ class ProductListPage extends StatelessWidget {
       children: [
         Text(
           listSectionTitle,
-          style: const TextStyle(
-            color: darkText,
+          style: TextStyle(
+            color: _titleColor,
             fontSize: 17,
             fontWeight: FontWeight.bold,
           ),
         ),
         TextButton.icon(
           onPressed: onSearch,
-          icon: Icon(Icons.search, color: accentColor, size: 18),
-          label: Text('Search', style: TextStyle(color: accentColor)),
+          icon: Icon(
+            Icons.search,
+            color: darkTheme ? Colors.white : accentColor,
+            size: 18,
+          ),
+          label: Text(
+            'Search',
+            style: TextStyle(color: darkTheme ? Colors.white : accentColor),
+          ),
         ),
       ],
     );
@@ -283,7 +301,9 @@ class ProductListPage extends StatelessWidget {
             snapshot.connectionState == ConnectionState.waiting) {
           return _whiteCard(
             child: Center(
-              child: CircularProgressIndicator(color: accentColor),
+              child: CircularProgressIndicator(
+                color: darkTheme ? Colors.white : accentColor,
+              ),
             ),
           );
         }
@@ -310,6 +330,8 @@ class ProductListPage extends StatelessWidget {
           child: _ProductTilesList(
             docs: docs,
             accentColor: accentColor,
+            showMinimumStock: showMinimumStock,
+            useWhiteText: darkTheme,
             onTap: (id, data) => _openProductDialog(
               context,
               productId: id,
@@ -331,15 +353,19 @@ class ProductListPage extends StatelessWidget {
             children: [
               CircleAvatar(
                 radius: 32,
-                backgroundColor: lightAccentColor,
-                child: Icon(emptyIcon, color: accentColor, size: 30),
+                backgroundColor: darkTheme ? accentColor : lightAccentColor,
+                child: Icon(
+                  emptyIcon,
+                  color: darkTheme ? Colors.white : accentColor,
+                  size: 30,
+                ),
               ),
               const SizedBox(height: 15),
               Text(
                 emptyTitle,
                 textAlign: TextAlign.center,
-                style: const TextStyle(
-                  color: darkText,
+                style: TextStyle(
+                  color: _titleColor,
                   fontSize: 17,
                   fontWeight: FontWeight.bold,
                 ),
@@ -348,7 +374,7 @@ class ProductListPage extends StatelessWidget {
               Text(
                 emptySubtitle,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: mutedText, fontSize: 13),
+                style: TextStyle(color: _subtitleColor, fontSize: 13),
               ),
             ],
           ),
@@ -412,7 +438,7 @@ class ProductListPage extends StatelessWidget {
       padding: padding,
       clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: _cardBackground,
         borderRadius: BorderRadius.circular(20),
       ),
       child: child,
@@ -425,12 +451,16 @@ class _ProductTilesList extends StatelessWidget {
   const _ProductTilesList({
     required this.docs,
     required this.accentColor,
+    required this.showMinimumStock,
     required this.onTap,
+    this.useWhiteText = false,
   });
 
   final List<QueryDocumentSnapshot<Map<String, dynamic>>> docs;
   final Color accentColor;
+  final bool showMinimumStock;
   final void Function(String id, Map<String, dynamic> data) onTap;
+  final bool useWhiteText;
 
   String _formatNumber(dynamic value) {
     if (value is num && value == value.roundToDouble()) {
@@ -443,7 +473,10 @@ class _ProductTilesList extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListView.separated(
       itemCount: docs.length,
-      separatorBuilder: (_, __) => const Divider(height: 1),
+      separatorBuilder: (_, __) => Divider(
+        height: 1,
+        color: useWhiteText ? Colors.white24 : null,
+      ),
       itemBuilder: (context, index) {
         final doc = docs[index];
         final data = doc.data();
@@ -456,22 +489,24 @@ class _ProductTilesList extends StatelessWidget {
         return ListTile(
           title: Text(
             name,
-            style: const TextStyle(
-              color: ProductListPage.darkText,
+            style: TextStyle(
+              color: useWhiteText ? Colors.white : ProductListPage.darkText,
               fontWeight: FontWeight.w600,
             ),
           ),
           subtitle: Text(
-            '$category • Min: $minStock $unit',
-            style: const TextStyle(
-              color: ProductListPage.mutedText,
+            showMinimumStock
+                ? '$category • Min: $minStock $unit'
+                : category,
+            style: TextStyle(
+              color: useWhiteText ? Colors.white : ProductListPage.mutedText,
               fontSize: 12,
             ),
           ),
           trailing: Text(
             '$quantity $unit',
             style: TextStyle(
-              color: accentColor,
+              color: useWhiteText ? Colors.white : accentColor,
               fontWeight: FontWeight.bold,
               fontSize: 14,
             ),
@@ -490,6 +525,7 @@ class _SearchProductsDialog extends StatefulWidget {
     required this.title,
     required this.accentColor,
     required this.emptyText,
+    required this.showMinimumStock,
     required this.onSelectProduct,
   });
 
@@ -497,6 +533,7 @@ class _SearchProductsDialog extends StatefulWidget {
   final String title;
   final Color accentColor;
   final String emptyText;
+  final bool showMinimumStock;
   final void Function(String id, Map<String, dynamic> data) onSelectProduct;
 
   @override
@@ -590,6 +627,7 @@ class _SearchProductsDialogState extends State<_SearchProductsDialog> {
                     return _ProductTilesList(
                       docs: filtered,
                       accentColor: widget.accentColor,
+                      showMinimumStock: widget.showMinimumStock,
                       onTap: widget.onSelectProduct,
                     );
                   },

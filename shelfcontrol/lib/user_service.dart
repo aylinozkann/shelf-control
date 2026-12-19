@@ -4,7 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 
 class _CodeAlreadyTaken implements Exception {}
 
-class UserCodeService {
+class UserService {
   static String generateUserCode() {
     const characters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
     final random = Random.secure();
